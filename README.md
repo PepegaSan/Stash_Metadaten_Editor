@@ -36,8 +36,27 @@ The app enforces a write lock checkbox that must be enabled each app start befor
 
 ## Setup
 
-1. Run `install.bat`
-2. Run `start.bat`
+Requirements:
+
+- **Windows** (the included `.bat` helpers are for Windows).
+- **Python 3.10+** with the `python` command on `PATH`, or the **`py`** launcher (`py -3`).
+
+Steps:
+
+1. Run **`install.bat`** in the project folder.
+   - Choose **Y** for a virtual environment (recommended): creates or reuses **`.venv`** and installs dependencies with **`.venv\Scripts\python.exe -m pip`**.
+   - Choose **N** to install into your global Python (uses `python` or `py -3` as detected).
+   - You can optionally upgrade **pip** before installing from **`requirements.txt`**.
+2. Run **`start.bat`** to launch the app. It prefers **`.venv\Scripts\python.exe`** when present.
+
+Manual setup (optional):
+
+```bat
+py -3 -m venv .venv
+.venv\Scripts\python.exe -m pip install -U pip
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe app.py
+```
 
 ## Build Onefile EXE (Windows)
 

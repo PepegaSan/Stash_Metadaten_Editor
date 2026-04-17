@@ -1,13 +1,18 @@
 @echo off
-setlocal
+setlocal EnableExtensions
 cd /d "%~dp0"
 
 echo [1/4] Checking Python...
-python --version >nul 2>&1
+set "BOOT_PY=python"
+"%BOOT_PY%" --version >nul 2>&1
 if errorlevel 1 (
-  echo Python was not found. Please install Python 3.
-  pause
-  exit /b 1
+  set "BOOT_PY=py"
+  "%BOOT_PY%" -3 --version >nul 2>&1
+  if errorlevel 1 (
+    echo Python was not found. Install Python 3.10+ and ensure "python" or "py" is on PATH.
+    pause
+    exit /b 1
+  )
 )
 
 set "USE_VENV="
@@ -20,15 +25,34 @@ pause
 exit /b 1
 
 :use_venv
-if not exist ".venv" (
+set "GLOBAL_PY_ARGS="
+if not exist ".venv\Scripts\python.exe" (
   echo [2/4] Creating virtual environment...
-  python -m venv .venv
+  if /I "%BOOT_PY%"=="py" (
+    "%BOOT_PY%" -3 -m venv .venv
+  ) else (
+    "%BOOT_PY%" -m venv .venv
+  )
+  if not exist ".venv\Scripts\python.exe" (
+    echo Failed to create .venv
+    pause
+    exit /b 1
+  )
+) else (
+  echo [2/4] Using existing .venv
 )
-call ".venv\Scripts\activate.bat"
+set "PY_EXE=%CD%\.venv\Scripts\python.exe"
 goto pip_prompt
 
 :no_venv
 echo [2/4] Using global Python environment.
+if /I "%BOOT_PY%"=="py" (
+  set "PY_EXE=py"
+  set "GLOBAL_PY_ARGS=-3"
+) else (
+  set "PY_EXE=python"
+  set "GLOBAL_PY_ARGS="
+)
 
 :pip_prompt
 set "UPGRADE_PIP="
@@ -43,12 +67,23 @@ exit /b 1
 :install_step
 echo [3/4] Installing dependencies...
 if /I "%UPGRADE_PIP%"=="Y" (
-  python -m pip install --upgrade pip
+  "%PY_EXE%" %GLOBAL_PY_ARGS% -m pip install --upgrade pip
+  if errorlevel 1 (
+    echo pip upgrade failed.
+    pause
+    exit /b 1
+  )
 )
-pip install -r requirements.txt
+"%PY_EXE%" %GLOBAL_PY_ARGS% -m pip install -r requirements.txt
+if errorlevel 1 (
+  echo pip install failed.
+  pause
+  exit /b 1
+)
 
 :install_done
 echo.
 echo [4/4] Setup finished.
 echo Start the app with start.bat
 pause
+exit /b 0
