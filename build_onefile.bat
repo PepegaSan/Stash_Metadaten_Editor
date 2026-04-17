@@ -26,10 +26,9 @@ if errorlevel 1 (
 echo [3/5] Cleaning old build output...
 if exist "build" rmdir /s /q "build"
 if exist "dist" rmdir /s /q "dist"
-if exist "stash_scene_marker_editor.spec" del /q "stash_scene_marker_editor.spec"
 
-echo [4/5] Building onefile executable...
-"%PY%" -m PyInstaller --noconfirm --onefile --windowed --name "stash_scene_marker_editor" app.py
+echo [4/5] Building onefile executable (windowed, spec in packages\)...
+"%PY%" -m PyInstaller --noconfirm "packages\stash_scene_marker_editor_onefile.spec"
 if errorlevel 1 (
   echo Build failed.
   pause
@@ -42,6 +41,7 @@ if exist "backup_stash.bat" copy /y "backup_stash.bat" "dist\backup_stash.bat" >
 echo.
 echo Build completed.
 echo EXE: dist\stash_scene_marker_editor.exe
+echo Spec: packages\stash_scene_marker_editor_onefile.spec
 echo Backup helper: dist\backup_stash.bat
 echo.
 echo Note: Keep backup_stash.bat next to the EXE so the in-app backup button works.

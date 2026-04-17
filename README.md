@@ -2,6 +2,10 @@
 
 Desktop GUI tool (CustomTkinter) for editing Stash scene tags and scene markers through the Stash GraphQL API.
 
+## Screenshot
+
+![UI](UI.png)
+
 ## Tested Version
 
 - Stash version: `v0.31.1`
@@ -41,6 +45,8 @@ Run:
 
 - `build_onefile.bat`
 
+The build uses the PyInstaller spec `packages/stash_scene_marker_editor_onefile.spec` (windowed one-file EXE, no console). The bundle includes `UI.png` next to the app for theme / documentation assets.
+
 Output:
 
 - `dist/stash_scene_marker_editor.exe`
@@ -69,6 +75,8 @@ Note: If `backup_stash.bat` is missing next to the EXE, the app now auto-creates
 ## Files
 
 - `app.py` - main GUI app
+- `UI.png` - UI screenshot (README) / bundled with the one-file EXE
+- `packages/stash_scene_marker_editor_onefile.spec` - PyInstaller one-file build spec
 - `install.bat` - dependency setup
 - `start.bat` - app launcher
 - `backup_stash.bat` - timestamped zip backup helper
