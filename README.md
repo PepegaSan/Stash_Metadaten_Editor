@@ -68,7 +68,9 @@ Run:
 
 - `build_onefile.bat`
 
-The build uses the PyInstaller spec `packages/stash_scene_marker_editor_onefile.spec` (windowed one-file EXE, no console). The bundle includes `UI.png` next to the app for theme / documentation assets.
+It prefers **`.venv\Scripts\python.exe`**, otherwise **`python`**, otherwise **`py -3`** (same idea as `start.bat` / `install.bat`). It runs **`pip install -r requirements.txt`** so OpenCV/Pillow are present, then upgrades **PyInstaller** and builds.
+
+The build uses the PyInstaller spec `packages/stash_scene_marker_editor_onefile.spec` (windowed one-file EXE, no console). The bundle includes **CustomTkinter**, **`marker_preview_player`** (lazy import), **OpenCV** and **Pillow** data/binaries via `collect_all`, plus `UI.png` for the README screenshot asset.
 
 Output:
 
