@@ -1,6 +1,8 @@
-# Stash Scene Marker Editor
+# Stash Metadaten Editor
 
-Desktop GUI tool (CustomTkinter) for editing Stash scene tags and scene markers through the Stash GraphQL API.
+Desktop GUI (CustomTkinter) for editing Stash **scene tags** and **scene markers** via the GraphQL API.
+
+**Repository:** [https://github.com/PepegaSan/Stash_Metadaten_Editor](https://github.com/PepegaSan/Stash_Metadaten_Editor)
 
 ## Screenshot
 
@@ -16,6 +18,8 @@ Desktop GUI tool (CustomTkinter) for editing Stash scene tags and scene markers 
 - Browse scenes and load scene details quickly
 - Edit scene tags (add/remove/overwrite)
 - Edit scene markers (create/update/delete)
+- **Copy markers** between two scenes (Markers tab): enter source + target Stash URLs or numeric scene ids, or use **quick fill** — **loaded scene → source/target**, **clipboard → source/target** — then **Transfer**. **Swap** exchanges the two fields. A **duration hint** appears when both ids are valid (rough length check before copying times). All writes require the backup checkbox like the rest of the app.
+- Optional **Player** window (Markers tab): paste a Stash scene URL, preview the local file with OpenCV, press **I** / **O** for start/end + title, then **searchable primary-tag list** (prefix filter); **clicking a tag saves** the marker immediately when the backup checkbox is enabled (requires `opencv-python-headless`; see `requirements.txt`)
 - Marker time input supports `HH:MM:SS`, `MM:SS`, and raw seconds
 - Batch tools:
   - Remove a tag from all scenes
@@ -94,6 +98,7 @@ Note: If `backup_stash.bat` is missing next to the EXE, the app now auto-creates
 ## Files
 
 - `app.py` - main GUI app
+- `marker_preview_player.py` - optional OpenCV preview window (Markers tab → Player)
 - `UI.png` - UI screenshot (README) / bundled with the one-file EXE
 - `packages/stash_scene_marker_editor_onefile.spec` - PyInstaller one-file build spec
 - `install.bat` - dependency setup

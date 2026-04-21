@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Any, Dict, List, Optional
@@ -18,6 +19,19 @@ from theme_palette import PALETTE_DARK, PALETTE_LIGHT
 
 CONFIG_FILE = "app_config.json"
 DEFAULT_URL = "http://localhost:9999/graphql"
+
+
+def extract_stash_scene_id_from_clipboard(text: str) -> Optional[str]:
+    """Parse Stash scene id from URL (browser address bar) or plain digits."""
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    m = re.search(r"/scenes/(\d+)", raw, re.IGNORECASE)
+    if m:
+        return m.group(1)
+    if re.fullmatch(r"\d+", raw):
+        return raw
+    return None
 BACKUP_BAT_CONTENT = r"""@echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
@@ -190,6 +204,11 @@ I18N = {
         "scene_count": "Szenen",
         "scene_id_ph": "Szene ID",
         "load": "Laden",
+        "load_clipboard": "ID aus Zwischenablage",
+        "clipboard_empty_title": "Zwischenablage",
+        "clipboard_empty_body": "Kein Text in der Zwischenablage (zuerst URL oder Szenen-ID kopieren).",
+        "clipboard_invalid_title": "Keine Szenen-ID erkannt",
+        "clipboard_invalid_body": "Erwartet wird eine reine Ziffern-ID oder eine Stash-URL mit …/scenes/123",
         "open_in_stash": "In Stash öffnen",
         "context_open_stash": "In Stash öffnen",
         "context_open_explorer": "Ordner im Explorer öffnen",
@@ -218,6 +237,8 @@ I18N = {
         "primary_tag_opt": "Primary Tag (optional)",
         "marker_tag_missing_title": "Tag existiert nicht",
         "marker_tag_missing_body": "Der Primary-Tag „{name}“ ist in Stash noch nicht vorhanden.\nSoll er jetzt automatisch angelegt werden?",
+        "marker_primary_required_title": "Primary-Tag nötig",
+        "marker_primary_required_body": "Stash verlangt für jeden neuen Marker einen Primary-Tag.\nBitte im Feld „Primary Tag“ einen Tag auswählen oder eintragen (Dropdown).",
         "new": "Neu",
         "save": "Speichern",
         "delete": "Löschen",
@@ -248,6 +269,61 @@ I18N = {
         "stash_url_missing": "Bitte die GraphQL-URL in den Einstellungen (Zahnrad) eintragen.",
         "top_err_url": "GraphQL-URL fehlt — bitte unter Einstellungen (Zahnrad) eintragen.",
         "top_err_api": "API-Zugriff fehlgeschlagen — prüfen Sie den API-Key unter Einstellungen (Zahnrad).",
+        "marker_player_btn": "Player",
+        "marker_player_window_title": "Marker-Vorschau (lokale Datei)",
+        "marker_player_url_label": "Stash-Szenen-URL",
+        "marker_player_url_ph": "https://…/scenes/123 oder nur 123",
+        "marker_player_load_btn": "Video laden",
+        "marker_player_hint": "Video: Slider / Pfeiltasten ±1 Frame, Buttons ±100. I = Startzeit ins Marker-Formular, O = Ende + Titel-Dialog + Primary-Tag wählen. Klick ins Bild fokussiert Tasten (nicht während du die URL tippst).",
+        "marker_player_playback_fps": "Wiedergabe fps:",
+        "marker_player_bad_url_title": "URL",
+        "marker_player_bad_url_body": "Bitte eine Stash-URL mit /scenes/… oder nur die numerische Szenen-ID einfügen.",
+        "marker_player_no_path_title": "Kein Dateipfad",
+        "marker_player_no_path_body": "Stash liefert für diese Szene keinen Videopfad.",
+        "marker_player_load_fail_title": "Stash",
+        "marker_player_open_fail_title": "Video",
+        "marker_player_open_fail_body": "Konnte Datei nicht öffnen:\n{path}",
+        "marker_player_missing_deps_title": "Fehlende Pakete",
+        "marker_player_missing_deps_short": "Bitte installieren: pip install opencv-python-headless\n(Dann App neu starten.)",
+        "marker_player_status_i": "Start aus Player: {t} — jetzt O drücken für Ende + Titel.",
+        "marker_player_status_o": "Zeiten übernommen: {a} → {b} — Titel ggf. im Marker-Tab prüfen und speichern.",
+        "marker_player_title_dialog_title": "Marker-Titel",
+        "marker_player_title_dialog_prompt": "Name der Markierung:",
+        "marker_player_primary_title": "Primary-Tag",
+        "marker_player_primary_body": "Stash braucht einen Primary-Tag. Tippe zum Filtern (z. B. „hu“ → nur Tags die mit „hu“ beginnen). Klick auf einen Tag speichert den Marker sofort (wenn Backup-Häkchen aktiv ist).",
+        "marker_player_primary_or_new_ph": "Neuer Tag (nicht in der Liste) — Enter oder Button",
+        "marker_player_tag_search_ph": "Tag suchen (Präfix, z. B. hu)",
+        "marker_player_new_tag_btn": "Neuen Tag übernehmen + speichern",
+        "marker_player_primary_later": "Später",
+        "marker_player_primary_empty": "Bitte einen Tag aus der Liste wählen oder einen neuen Namen eintragen.",
+        "marker_player_primary_cancel_hint": "Primary-Tag noch offen — im Marker-Tab auswählen, sonst speichert Stash nicht.",
+        "marker_player_list_truncated": "… {n} weitere — weiter eingrenzen.",
+        "marker_player_autosave_blocked_title": "Speichern",
+        "marker_player_autosave_blocked_body": "Marker ist im Formular gesetzt. Bitte zuerst das Backup-Häkchen setzen, dann „Speichern“ im Marker-Tab — oder Häkchen setzen und den Tag hier erneut wählen.",
+        "marker_xfer_title": "Marker kopieren (URL → URL)",
+        "marker_xfer_src_ph": "Quelle: Stash-URL oder Szenen-ID",
+        "marker_xfer_dst_ph": "Ziel: Stash-URL oder Szenen-ID",
+        "marker_xfer_btn": "Übertragen",
+        "marker_xfer_bad": "Bitte gültige Quell- und Ziel-URL bzw. Szenen-ID eintragen.",
+        "marker_xfer_same": "Quelle und Ziel dürfen nicht dieselbe Szene sein.",
+        "marker_xfer_none_src": "Die Quell-Szene hat keine Marker.",
+        "marker_xfer_confirm": "{n} Marker von der oberen Szene zur unteren Szene kopieren?",
+        "marker_xfer_confirm_with_dest": "Ziel hat bereits {d} Marker. {n} Marker von der Quelle zusätzlich anlegen?",
+        "marker_xfer_done": "{n} Marker übertragen.",
+        "marker_xfer_partial": "{n} übertragen, {m} übersprungen/fehlgeschlagen.",
+        "marker_xfer_skip_no_tag": "Übersprungen (ohne Primary-Tag): {t}",
+        "marker_xfer_dur_placeholder": "Dauer-Vergleich: beide URLs/IDs eintragen.",
+        "marker_xfer_dur_fetch_fail": "Dauer: Abruf von Stash fehlgeschlagen.",
+        "marker_xfer_dur_unknown": "Dauer: Stash liefert für eine oder beide Dateien keinen Wert.",
+        "marker_xfer_dur_line": "Quelle {sa} | Ziel {da} | Differenz {dd} ({pct:.1f}% der Quell-Länge)",
+        "marker_xfer_dur_ok_hint": "Längen wirken ähnlich.",
+        "marker_xfer_dur_warn_hint": "Hinweis: größere Längen-Differenz — Marker-Zeiten ggf. prüfen.",
+        "marker_xfer_quick_editor": "Im Editor geladen:",
+        "marker_xfer_quick_clip": "Zwischenablage:",
+        "marker_xfer_to_src": "Als Quelle",
+        "marker_xfer_to_dst": "Als Ziel",
+        "marker_xfer_swap": "Tauschen",
+        "marker_xfer_no_editor_scene": "Keine Szene im Editor geladen (Szenen-Tab: Szene laden).",
     },
     "en": {
         "connect": "Connect",
@@ -265,6 +341,11 @@ I18N = {
         "scene_count": "scenes",
         "scene_id_ph": "Scene ID",
         "load": "Load",
+        "load_clipboard": "ID from clipboard",
+        "clipboard_empty_title": "Clipboard",
+        "clipboard_empty_body": "Clipboard is empty (copy a Stash scene URL or numeric scene ID first).",
+        "clipboard_invalid_title": "No scene ID found",
+        "clipboard_invalid_body": "Expected digits only, or a Stash URL containing …/scenes/123",
         "open_in_stash": "Open in Stash",
         "context_open_stash": "Open in Stash",
         "context_open_explorer": "Open folder in File Explorer",
@@ -293,6 +374,8 @@ I18N = {
         "primary_tag_opt": "Primary Tag (optional)",
         "marker_tag_missing_title": "Tag does not exist",
         "marker_tag_missing_body": "The primary tag '{name}' does not exist in Stash yet.\nCreate it automatically now?",
+        "marker_primary_required_title": "Primary tag required",
+        "marker_primary_required_body": "Stash requires a primary tag for every new marker.\nPick or enter a tag in the Primary Tag field (dropdown).",
         "new": "New",
         "save": "Save",
         "delete": "Delete",
@@ -323,6 +406,61 @@ I18N = {
         "stash_url_missing": "Enter the GraphQL URL in Settings (gear icon).",
         "top_err_url": "GraphQL URL missing — add it in Settings (gear).",
         "top_err_api": "API access failed — check your API key in Settings (gear).",
+        "marker_player_btn": "Player",
+        "marker_player_window_title": "Marker preview (local file)",
+        "marker_player_url_label": "Stash scene URL",
+        "marker_player_url_ph": "https://…/scenes/123 or numeric id only",
+        "marker_player_load_btn": "Load video",
+        "marker_player_hint": "Scrub: slider / arrow keys ±1 frame, buttons ±100. I = start time to Marker tab, O = end + title prompt + pick primary tag. Click the image to use keys (not while typing the URL).",
+        "marker_player_playback_fps": "Playback fps:",
+        "marker_player_bad_url_title": "URL",
+        "marker_player_bad_url_body": "Paste a Stash URL containing /scenes/… or the numeric scene id.",
+        "marker_player_no_path_title": "No file path",
+        "marker_player_no_path_body": "Stash has no video path for this scene.",
+        "marker_player_load_fail_title": "Stash",
+        "marker_player_open_fail_title": "Video",
+        "marker_player_open_fail_body": "Could not open file:\n{path}",
+        "marker_player_missing_deps_title": "Missing packages",
+        "marker_player_missing_deps_short": "Install: pip install opencv-python-headless\n(Then restart the app.)",
+        "marker_player_status_i": "Start from player: {t} — press O for end + title.",
+        "marker_player_status_o": "Times applied: {a} → {b} — check title in Markers tab and Save.",
+        "marker_player_title_dialog_title": "Marker title",
+        "marker_player_title_dialog_prompt": "Marker name:",
+        "marker_player_primary_title": "Primary tag",
+        "marker_player_primary_body": "Stash needs a primary tag. Type to filter (e.g. “hu” → tags starting with “hu”). Click a tag to save the marker immediately (if the backup checkbox is enabled).",
+        "marker_player_primary_or_new_ph": "New tag name (not in list) — Enter or button",
+        "marker_player_tag_search_ph": "Search tag prefix (e.g. hu)",
+        "marker_player_new_tag_btn": "Use new tag + save",
+        "marker_player_primary_later": "Later",
+        "marker_player_primary_empty": "Pick a tag from the list or enter a new tag name.",
+        "marker_player_primary_cancel_hint": "Primary tag still empty — choose one in the Markers tab or Save will fail.",
+        "marker_player_list_truncated": "… {n} more — narrow your search.",
+        "marker_player_autosave_blocked_title": "Save",
+        "marker_player_autosave_blocked_body": "The marker form is filled. Enable the backup checkbox first, then click Save on the Markers tab — or enable it and pick the tag again here.",
+        "marker_xfer_title": "Copy markers (URL → URL)",
+        "marker_xfer_src_ph": "Source: Stash URL or scene id",
+        "marker_xfer_dst_ph": "Target: Stash URL or scene id",
+        "marker_xfer_btn": "Transfer",
+        "marker_xfer_bad": "Enter a valid source and target URL or scene id.",
+        "marker_xfer_same": "Source and target must be different scenes.",
+        "marker_xfer_none_src": "The source scene has no markers.",
+        "marker_xfer_confirm": "Copy {n} markers from the top scene to the bottom scene?",
+        "marker_xfer_confirm_with_dest": "Target already has {d} markers. Add {n} markers from the source?",
+        "marker_xfer_done": "Transferred {n} markers.",
+        "marker_xfer_partial": "Transferred {n}, skipped/failed {m}.",
+        "marker_xfer_skip_no_tag": "Skipped (no primary tag): {t}",
+        "marker_xfer_dur_placeholder": "Duration compare: enter both URLs/ids.",
+        "marker_xfer_dur_fetch_fail": "Duration: Stash request failed.",
+        "marker_xfer_dur_unknown": "Duration: Stash has no duration for one or both files.",
+        "marker_xfer_dur_line": "Source {sa} | Target {da} | Diff {dd} ({pct:.1f}% of source length)",
+        "marker_xfer_dur_ok_hint": "Lengths look similar.",
+        "marker_xfer_dur_warn_hint": "Note: larger length mismatch — check marker times.",
+        "marker_xfer_quick_editor": "Scene in editor:",
+        "marker_xfer_quick_clip": "Clipboard:",
+        "marker_xfer_to_src": "As source",
+        "marker_xfer_to_dst": "As target",
+        "marker_xfer_swap": "Swap",
+        "marker_xfer_no_editor_scene": "No scene loaded in the editor (Scenes tab: load a scene).",
     },
 }
 
@@ -481,6 +619,7 @@ class StashClient:
             date
             files {
               path
+              duration
             }
             tags {
               id
@@ -504,6 +643,32 @@ class StashClient:
         if not scene:
             raise RuntimeError("Scene not found.")
         return scene
+
+    def get_scene_duration_seconds(self, scene_id: str) -> Optional[float]:
+        """Primary file duration in seconds (GraphQL `files[0].duration`), or None."""
+        query = """
+        query FindSceneDur($id: ID!) {
+          findScene(id: $id) {
+            files {
+              duration
+            }
+          }
+        }
+        """
+        data = self.graphql(query, {"id": scene_id})
+        scene = data.get("findScene")
+        if not scene:
+            return None
+        files = scene.get("files") or []
+        if not files:
+            return None
+        d = files[0].get("duration")
+        if d is None:
+            return None
+        try:
+            return float(d)
+        except Exception:
+            return None
 
     def scene_update(self, scene_id: str, tag_ids: Optional[List[str]]) -> None:
         query = """
@@ -540,8 +705,9 @@ class StashClient:
         }
         if end_seconds is not None:
             payload["end_seconds"] = end_seconds
-        if primary_tag_id:
-            payload["primary_tag_id"] = primary_tag_id
+        if not primary_tag_id:
+            raise ValueError("primary_tag_id is required for sceneMarkerCreate in Stash.")
+        payload["primary_tag_id"] = primary_tag_id
         self.graphql(query, {"input": payload})
 
     def update_marker(
@@ -721,7 +887,7 @@ class App(ctk.CTk):
         super().__init__(fg_color=self._pal["bg"])
         self._endpoint_var = tk.StringVar(value=self.config_endpoint)
         self._api_key_var = tk.StringVar(value=self.config_api_key)
-        self.title("Stash Scene Marker Editor")
+        self.title("Stash Metadaten Editor")
         self.geometry("1260x860")
 
         self.client = StashClient(DEFAULT_URL, "")
@@ -731,6 +897,8 @@ class App(ctk.CTk):
         self.marker_option_to_id: Dict[str, str] = {}
         self.scene_line_to_id: Dict[int, str] = {}
         self.marker_line_to_option: Dict[int, str] = {}
+        self._marker_player_win: Any = None
+        self._xfer_dur_after: Any = None
         self.batch_scene_matches: List[Dict[str, Any]] = []
         self.batch_index_to_scene_id: Dict[int, str] = {}
         self.batch_scope_all_var = tk.BooleanVar(value=True)
@@ -808,7 +976,7 @@ class App(ctk.CTk):
 
         self._title_label = ctk.CTkLabel(
             self._frame_top,
-            text="Stash Scene Marker Editor",
+            text="Stash Metadaten Editor",
             font=FONT_APP_TITLE,
             text_color=p["text"],
             fg_color="transparent",
@@ -1425,6 +1593,8 @@ class App(ctk.CTk):
             ("marker_title_entry", "entry"),
             ("marker_start_entry", "entry"),
             ("marker_end_entry", "entry"),
+            ("xfer_src_entry", "entry"),
+            ("xfer_dst_entry", "entry"),
         ]
         for name, kind in pairs:
             w = getattr(self, name, None)
@@ -1566,6 +1736,7 @@ class App(ctk.CTk):
             ("scene_meta_label", "muted"),
             ("tags_status", "muted"),
             ("marker_status", "muted"),
+            ("xfer_duration_label", "muted"),
             ("batch_status", "muted"),
             ("batch_results_label", "text"),
         )
@@ -1608,6 +1779,9 @@ class App(ctk.CTk):
         )
         self._mk_btn(search_bar, "ghost", text=self.tr("open_in_stash"), command=self.open_scene_in_stash).grid(
             row=1, column=3, padx=8, pady=(0, 6)
+        )
+        self._mk_btn(search_bar, "ghost", text=self.tr("load_clipboard"), command=self.load_scene_from_clipboard).grid(
+            row=1, column=4, padx=8, pady=(0, 6)
         )
 
         p = self._pal
@@ -1725,8 +1899,14 @@ class App(ctk.CTk):
         left.grid_columnconfigure(0, weight=1)
         left.grid_rowconfigure(1, weight=1)
 
-        self._mk_btn(left, "primary", text=self.tr("load_markers_scene"), command=self.load_markers_from_scene).grid(
-            row=0, column=0, sticky="ew", padx=8, pady=8
+        marker_top_btns = ctk.CTkFrame(left, fg_color="transparent")
+        marker_top_btns.grid(row=0, column=0, sticky="ew", padx=8, pady=8)
+        marker_top_btns.grid_columnconfigure((0, 1), weight=1)
+        self._mk_btn(marker_top_btns, "primary", text=self.tr("load_markers_scene"), command=self.load_markers_from_scene).grid(
+            row=0, column=0, sticky="ew", padx=(0, 4), pady=0
+        )
+        self._mk_btn(marker_top_btns, "ghost", text=self.tr("marker_player_btn"), command=self.open_marker_preview_player).grid(
+            row=0, column=1, sticky="ew", padx=(4, 0), pady=0
         )
         self.marker_list_text = ctk.CTkTextbox(left)
         self.marker_list_text.grid(row=1, column=0, sticky="nsew", padx=8, pady=(0, 8))
@@ -1772,10 +1952,94 @@ class App(ctk.CTk):
             row=0, column=2, sticky="ew", padx=4, pady=4
         )
 
+        xfer = ctk.CTkFrame(right, fg_color="transparent")
+        xfer.grid(row=6, column=0, columnspan=2, sticky="ew", padx=8, pady=(2, 6))
+        xfer.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(xfer, text=self.tr("marker_xfer_title"), font=FONT_HINT, text_color=p["muted"]).grid(
+            row=0, column=0, sticky="w", pady=(0, 2)
+        )
+        self.xfer_src_entry = ctk.CTkEntry(xfer, placeholder_text=self.tr("marker_xfer_src_ph"))
+        self.xfer_src_entry.grid(row=1, column=0, sticky="ew", pady=(0, 2))
+        self._style_entry(self.xfer_src_entry)
+
+        xfer_quick_ed = ctk.CTkFrame(xfer, fg_color="transparent")
+        xfer_quick_ed.grid(row=2, column=0, sticky="ew", pady=(0, 2))
+        ctk.CTkLabel(
+            xfer_quick_ed,
+            text=self.tr("marker_xfer_quick_editor"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+        ).pack(side="left", padx=(0, 6))
+        xfer_quick_ed_btns = ctk.CTkFrame(xfer_quick_ed, fg_color="transparent")
+        xfer_quick_ed_btns.pack(side="left")
+        self._mk_btn(
+            xfer_quick_ed_btns,
+            "ghost",
+            text=self.tr("marker_xfer_to_src"),
+            command=lambda: self._xfer_fill_from_editor(True),
+            width=100,
+        ).pack(side="left", padx=2)
+        self._mk_btn(
+            xfer_quick_ed_btns,
+            "ghost",
+            text=self.tr("marker_xfer_to_dst"),
+            command=lambda: self._xfer_fill_from_editor(False),
+            width=100,
+        ).pack(side="left", padx=2)
+
+        xfer_quick_clip = ctk.CTkFrame(xfer, fg_color="transparent")
+        xfer_quick_clip.grid(row=3, column=0, sticky="ew", pady=(0, 4))
+        ctk.CTkLabel(
+            xfer_quick_clip,
+            text=self.tr("marker_xfer_quick_clip"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+        ).pack(side="left", padx=(0, 6))
+        xfer_quick_clip_btns = ctk.CTkFrame(xfer_quick_clip, fg_color="transparent")
+        xfer_quick_clip_btns.pack(side="left")
+        self._mk_btn(
+            xfer_quick_clip_btns,
+            "ghost",
+            text=self.tr("marker_xfer_to_src"),
+            command=lambda: self._xfer_fill_from_clipboard(True),
+            width=100,
+        ).pack(side="left", padx=2)
+        self._mk_btn(
+            xfer_quick_clip_btns,
+            "ghost",
+            text=self.tr("marker_xfer_to_dst"),
+            command=lambda: self._xfer_fill_from_clipboard(False),
+            width=100,
+        ).pack(side="left", padx=2)
+
+        mid = ctk.CTkFrame(xfer, fg_color="transparent")
+        mid.grid(row=4, column=0, pady=2)
+        self._mk_btn(mid, "ghost", text=self.tr("marker_xfer_swap"), command=self._xfer_swap_fields, width=100).pack(
+            side="left", padx=(0, 8)
+        )
+        self._mk_btn(mid, "primary", text=self.tr("marker_xfer_btn"), command=self.transfer_markers_url_to_url).pack(side="left")
+        self.xfer_dst_entry = ctk.CTkEntry(xfer, placeholder_text=self.tr("marker_xfer_dst_ph"))
+        self.xfer_dst_entry.grid(row=5, column=0, sticky="ew", pady=(4, 4))
+        self._style_entry(self.xfer_dst_entry)
+
+        self.xfer_duration_label = ctk.CTkLabel(
+            xfer,
+            text=self.tr("marker_xfer_dur_placeholder"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            wraplength=480,
+            justify="left",
+        )
+        self.xfer_duration_label.grid(row=6, column=0, sticky="w", pady=(0, 2))
+        self.xfer_src_entry.bind("<KeyRelease>", lambda _e: self._xfer_schedule_duration_refresh())
+        self.xfer_src_entry.bind("<FocusOut>", lambda _e: self._xfer_schedule_duration_refresh())
+        self.xfer_dst_entry.bind("<KeyRelease>", lambda _e: self._xfer_schedule_duration_refresh())
+        self.xfer_dst_entry.bind("<FocusOut>", lambda _e: self._xfer_schedule_duration_refresh())
+
         self.marker_status = ctk.CTkLabel(
             right, text=self.tr("no_scene_loaded"), font=FONT_UI, text_color=p["muted"], fg_color="transparent"
         )
-        self.marker_status.grid(row=6, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
+        self.marker_status.grid(row=7, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
 
     def _build_page_batch(self, tab: ctk.CTkFrame) -> None:
         p = self._pal
@@ -2054,6 +2318,8 @@ class App(ctk.CTk):
             self._refresh_tags_master_list()
             self.scene_search_entry.delete(0, "end")
             self.search_scenes()
+            if hasattr(self, "xfer_duration_label"):
+                self._xfer_schedule_duration_refresh()
         except Exception as exc:
             self.status_var.set(f"Error: {exc}")
             self._set_connection_led(False)
@@ -2115,6 +2381,20 @@ class App(ctk.CTk):
         self._set_scene_list_selection_line(line)
         self.scene_id_entry.delete(0, "end")
         self.scene_id_entry.insert(0, scene_id)
+        self.load_scene_by_id()
+
+    def load_scene_from_clipboard(self) -> None:
+        try:
+            raw = self.clipboard_get()
+        except tk.TclError:
+            messagebox.showwarning(self.tr("clipboard_empty_title"), self.tr("clipboard_empty_body"))
+            return
+        sid = extract_stash_scene_id_from_clipboard(raw)
+        if not sid:
+            messagebox.showwarning(self.tr("clipboard_invalid_title"), self.tr("clipboard_invalid_body"))
+            return
+        self.scene_id_entry.delete(0, "end")
+        self.scene_id_entry.insert(0, sid)
         self.load_scene_by_id()
 
     def load_scene_by_id(self) -> None:
@@ -2412,6 +2692,198 @@ class App(ctk.CTk):
             lines.append(f"{idx:03d} | {sec}->{end_sec} | {title} | {ptag}")
         return lines
 
+    def open_marker_preview_player(self) -> None:
+        try:
+            import cv2  # noqa: F401
+        except ImportError:
+            messagebox.showerror(
+                self.tr("marker_player_missing_deps_title"), self.tr("marker_player_missing_deps_short")
+            )
+            return
+        win = getattr(self, "_marker_player_win", None)
+        if win is not None:
+            try:
+                if win.winfo_exists():
+                    win.destroy()
+            except Exception:
+                pass
+        from marker_preview_player import MarkerPreviewPlayer
+
+        self._marker_player_win = MarkerPreviewPlayer(self, self.tr)
+
+    def prompt_marker_primary_tag_after_player(self) -> bool:
+        """Modal: search primary tag, click = set + auto-save. Returns False if user skipped."""
+        try:
+            self.tag_name_to_id = self.client.list_tags_with_ids()
+        except Exception as exc:
+            messagebox.showerror("Stash", str(exc), parent=self)
+            return False
+
+        all_names = sorted(self.tag_name_to_id.keys(), key=str.lower)
+        MAX_VISIBLE = 150
+
+        dlg = ctk.CTkToplevel(self)
+        dlg.title(self.tr("marker_player_primary_title"))
+        dlg.transient(self)
+        dlg.grab_set()
+        dlg.lift()
+
+        ctk.CTkLabel(dlg, text=self.tr("marker_player_primary_body"), wraplength=480, justify="left").pack(
+            padx=16, pady=(12, 6), anchor="w"
+        )
+
+        filter_entry = ctk.CTkEntry(dlg, placeholder_text=self.tr("marker_player_tag_search_ph"), width=480)
+        filter_entry.pack(padx=16, pady=(4, 6))
+
+        scroll = ctk.CTkScrollableFrame(dlg, height=240, width=500)
+        scroll.pack(padx=16, pady=(0, 6), fill="both", expand=True)
+
+        trunc_label = ctk.CTkLabel(dlg, text="", font=FONT_HINT, text_color=("gray35", "gray60"))
+        trunc_label.pack(padx=16, pady=(0, 4), anchor="w")
+
+        new_row = ctk.CTkFrame(dlg, fg_color="transparent")
+        new_row.pack(fill="x", padx=16, pady=(4, 8))
+        new_row.grid_columnconfigure(0, weight=1)
+        new_tag_entry = ctk.CTkEntry(new_row, placeholder_text=self.tr("marker_player_primary_or_new_ph"))
+        new_tag_entry.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+
+        outcome: Dict[str, bool] = {"ok": False}
+
+        def _filtered_names(prefix: str) -> List[str]:
+            p = prefix.strip().lower()
+            if not p:
+                return all_names
+            return [n for n in all_names if n.lower().startswith(p)]
+
+        def _apply_tag_and_autosave(tag_name: str) -> None:
+            tag_name = tag_name.strip()
+            if not tag_name:
+                messagebox.showwarning(
+                    self.tr("marker_player_primary_title"),
+                    self.tr("marker_player_primary_empty"),
+                    parent=dlg,
+                )
+                return
+            self.marker_tag_combo.configure(values=[""] + sorted(self.tag_name_to_id.keys(), key=str.lower))
+            self.marker_tag_combo.set(tag_name)
+            outcome["ok"] = True
+            try:
+                dlg.grab_release()
+            except Exception:
+                pass
+            dlg.destroy()
+            if self._is_write_enabled():
+                self.save_marker()
+            else:
+                messagebox.showwarning(
+                    self.tr("marker_player_autosave_blocked_title"),
+                    self.tr("marker_player_autosave_blocked_body"),
+                    parent=self,
+                )
+
+        def rebuild_list(*_a: Any) -> None:
+            for w in scroll.winfo_children():
+                w.destroy()
+            prefix = filter_entry.get()
+            matches = _filtered_names(prefix)
+            extra = 0
+            if len(matches) > MAX_VISIBLE:
+                extra = len(matches) - MAX_VISIBLE
+                matches = matches[:MAX_VISIBLE]
+            trunc_label.configure(
+                text=self.tr("marker_player_list_truncated").format(n=extra) if extra else ""
+            )
+            if not matches:
+                ctk.CTkLabel(
+                    scroll,
+                    text="—",
+                    font=FONT_UI_SM,
+                    text_color=("gray45", "gray55"),
+                ).pack(anchor="w", padx=4, pady=4)
+                return
+            for tag in matches:
+                ctk.CTkButton(
+                    scroll,
+                    text=tag,
+                    anchor="w",
+                    height=32,
+                    command=lambda t=tag: _apply_tag_and_autosave(t),
+                ).pack(fill="x", padx=2, pady=2)
+
+        def on_new_tag_commit(_e: Any = None) -> None:
+            t = new_tag_entry.get().strip()
+            if not t:
+                messagebox.showwarning(
+                    self.tr("marker_player_primary_title"),
+                    self.tr("marker_player_primary_empty"),
+                    parent=dlg,
+                )
+                return
+            _apply_tag_and_autosave(t)
+
+        def on_later() -> None:
+            outcome["ok"] = False
+            try:
+                dlg.grab_release()
+            except Exception:
+                pass
+            dlg.destroy()
+
+        ctk.CTkButton(
+            new_row,
+            text=self.tr("marker_player_new_tag_btn"),
+            width=200,
+            command=on_new_tag_commit,
+        ).grid(row=0, column=1, sticky="e")
+
+        new_tag_entry.bind("<Return>", on_new_tag_commit)
+        filter_entry.bind("<KeyRelease>", rebuild_list)
+
+        bf = ctk.CTkFrame(dlg, fg_color="transparent")
+        bf.pack(pady=(4, 12))
+        ctk.CTkButton(bf, text=self.tr("marker_player_primary_later"), width=160, fg_color="gray40", command=on_later).pack(
+            side="left", padx=8
+        )
+
+        def _focus_search() -> None:
+            """Nach Zentrieren/Grab: Fokus ins Suchfeld (Windows setzt sonst oft den Dialog selbst)."""
+            try:
+                filter_entry.focus_force()
+            except Exception:
+                filter_entry.focus_set()
+            try:
+                inner = getattr(filter_entry, "_entry", None)
+                if inner is not None:
+                    inner.icursor(len(filter_entry.get()))
+            except Exception:
+                pass
+
+        def _center_on_main() -> None:
+            try:
+                dlg.update_idletasks()
+                dw = max(520, min(640, dlg.winfo_reqwidth()))
+                dh = max(420, min(720, dlg.winfo_reqheight()))
+                px, py = self.winfo_rootx(), self.winfo_rooty()
+                pw, ph = self.winfo_width(), self.winfo_height()
+                x = int(px + (pw - dw) / 2)
+                y = int(py + (ph - dh) / 2)
+                dlg.geometry(f"{dw}x{dh}+{x}+{y}")
+            except Exception:
+                dlg.geometry("560x480")
+            dlg.after(10, _focus_search)
+
+        rebuild_list()
+
+        def _open_sequence() -> None:
+            _center_on_main()
+            dlg.after(60, _focus_search)
+            dlg.after(200, _focus_search)
+
+        self.after(20, _open_sequence)
+
+        dlg.wait_window()
+        return bool(outcome["ok"])
+
     def load_markers_from_scene(self) -> None:
         scene_id = self._require_scene()
         if not scene_id:
@@ -2538,6 +3010,21 @@ class App(ctk.CTk):
         selected = self.marker_selector.get().strip()
         marker_id = self.marker_option_to_id.get(selected)
 
+        if marker_id and not tag_id:
+            marker = self._find_marker_by_id(marker_id)
+            if marker:
+                pt = marker.get("primary_tag") or {}
+                existing = pt.get("id")
+                if existing:
+                    tag_id = str(existing)
+
+        if not marker_id and not tag_id:
+            messagebox.showwarning(
+                self.tr("marker_primary_required_title"),
+                self.tr("marker_primary_required_body"),
+            )
+            return
+
         try:
             if marker_id:
                 self.client.update_marker(marker_id, title, start_seconds, end_seconds, tag_id)
@@ -2548,6 +3035,187 @@ class App(ctk.CTk):
             self.reload_current_scene()
         except Exception as exc:
             messagebox.showerror("Failed to save marker", str(exc))
+
+    def _xfer_set_scene_id_field(self, entry: Any, scene_id: str) -> None:
+        entry.delete(0, "end")
+        entry.insert(0, scene_id.strip())
+        self._schedule_entry_placeholder_refresh(entry)
+        self._xfer_schedule_duration_refresh()
+
+    def _xfer_fill_from_editor(self, to_source: bool) -> None:
+        if not self.current_scene:
+            messagebox.showwarning(self.tr("marker_xfer_title"), self.tr("marker_xfer_no_editor_scene"))
+            return
+        sid = str(self.current_scene.get("id", "")).strip()
+        if not sid:
+            messagebox.showwarning(self.tr("marker_xfer_title"), self.tr("marker_xfer_no_editor_scene"))
+            return
+        w = self.xfer_src_entry if to_source else self.xfer_dst_entry
+        self._xfer_set_scene_id_field(w, sid)
+
+    def _xfer_fill_from_clipboard(self, to_source: bool) -> None:
+        try:
+            raw = self.clipboard_get()
+        except tk.TclError:
+            raw = ""
+        if not (raw or "").strip():
+            messagebox.showwarning(self.tr("clipboard_empty_title"), self.tr("clipboard_empty_body"))
+            return
+        parsed = extract_stash_scene_id_from_clipboard(raw)
+        if not parsed:
+            messagebox.showwarning(self.tr("clipboard_invalid_title"), self.tr("clipboard_invalid_body"))
+            return
+        w = self.xfer_src_entry if to_source else self.xfer_dst_entry
+        self._xfer_set_scene_id_field(w, parsed)
+
+    def _xfer_swap_fields(self) -> None:
+        a = self.xfer_src_entry.get()
+        b = self.xfer_dst_entry.get()
+        self._xfer_set_scene_id_field(self.xfer_src_entry, b)
+        self._xfer_set_scene_id_field(self.xfer_dst_entry, a)
+
+    def _xfer_schedule_duration_refresh(self) -> None:
+        if not hasattr(self, "xfer_duration_label"):
+            return
+        if self._xfer_dur_after is not None:
+            try:
+                self.after_cancel(self._xfer_dur_after)
+            except Exception:
+                pass
+            self._xfer_dur_after = None
+        self._xfer_dur_after = self.after(450, self._xfer_refresh_duration_compare)
+
+    def _xfer_refresh_duration_compare(self) -> None:
+        self._xfer_dur_after = None
+        if not hasattr(self, "xfer_duration_label"):
+            return
+        try:
+            if not self.winfo_exists():
+                return
+        except Exception:
+            return
+
+        src_id = extract_stash_scene_id_from_clipboard(self.xfer_src_entry.get())
+        dst_id = extract_stash_scene_id_from_clipboard(self.xfer_dst_entry.get())
+        p = self._pal
+
+        if not src_id or not dst_id:
+            self.xfer_duration_label.configure(
+                text=self.tr("marker_xfer_dur_placeholder"),
+                text_color=p["muted"],
+            )
+            return
+
+        try:
+            ds = self.client.get_scene_duration_seconds(src_id)
+            dd = self.client.get_scene_duration_seconds(dst_id)
+        except Exception:
+            self.xfer_duration_label.configure(
+                text=self.tr("marker_xfer_dur_fetch_fail"),
+                text_color=p["stop"],
+            )
+            return
+
+        if ds is None or dd is None or ds <= 0 or dd <= 0:
+            self.xfer_duration_label.configure(
+                text=self.tr("marker_xfer_dur_unknown"),
+                text_color=p["stop"],
+            )
+            return
+
+        sa = seconds_to_mmss(ds)
+        da = seconds_to_mmss(dd)
+        delta = abs(float(ds) - float(dd))
+        if delta < 60:
+            dd_str = f"{delta:.1f}s"
+        else:
+            dd_str = seconds_to_mmss(int(round(delta)))
+        pct = (delta / float(ds)) * 100.0 if ds > 0 else 0.0
+        line = self.tr("marker_xfer_dur_line").format(sa=sa, da=da, dd=dd_str, pct=pct)
+        warn = (delta >= 25.0) or (ds > 0 and (delta / float(ds)) >= 0.05) or (dd > 0 and (delta / float(dd)) >= 0.05)
+        hint = self.tr("marker_xfer_dur_warn_hint") if warn else self.tr("marker_xfer_dur_ok_hint")
+        self.xfer_duration_label.configure(
+            text=f"{line}\n{hint}",
+            text_color=p["stop"] if warn else p["muted"],
+        )
+
+    def transfer_markers_url_to_url(self) -> None:
+        if not self._is_write_enabled():
+            return
+        src_id = extract_stash_scene_id_from_clipboard(self.xfer_src_entry.get())
+        dst_id = extract_stash_scene_id_from_clipboard(self.xfer_dst_entry.get())
+        if not src_id or not dst_id:
+            messagebox.showwarning(self.tr("marker_xfer_title"), self.tr("marker_xfer_bad"))
+            return
+        if src_id == dst_id:
+            messagebox.showwarning(self.tr("marker_xfer_title"), self.tr("marker_xfer_same"))
+            return
+        try:
+            src_scene = self.client.get_scene_details(src_id)
+            dst_scene = self.client.get_scene_details(dst_id)
+        except Exception as exc:
+            messagebox.showerror(self.tr("marker_xfer_title"), str(exc))
+            return
+        markers: List[Dict[str, Any]] = list(src_scene.get("scene_markers") or [])
+        if not markers:
+            messagebox.showinfo(self.tr("marker_xfer_title"), self.tr("marker_xfer_none_src"))
+            return
+        dest_existing = list(dst_scene.get("scene_markers") or [])
+        n_src = len(markers)
+        d_ct = len(dest_existing)
+        if d_ct:
+            msg = self.tr("marker_xfer_confirm_with_dest").format(n=n_src, d=d_ct)
+        else:
+            msg = self.tr("marker_xfer_confirm").format(n=n_src)
+        if not messagebox.askyesno(self.tr("marker_xfer_title"), msg):
+            return
+
+        ok_count = 0
+        skip = 0
+        skip_titles: List[str] = []
+        for m in markers:
+            title = str(m.get("title") or "").strip() or "Marker"
+            try:
+                sec = float(m.get("seconds") or 0.0)
+            except Exception:
+                sec = 0.0
+            raw_end = m.get("end_seconds")
+            end_seconds: Optional[float]
+            if raw_end is None:
+                end_seconds = None
+            else:
+                try:
+                    end_seconds = float(raw_end)
+                except Exception:
+                    end_seconds = None
+            pt = m.get("primary_tag") or {}
+            tid = pt.get("id")
+            if not tid:
+                skip += 1
+                skip_titles.append(title[:48])
+                continue
+            try:
+                self.client.create_marker(dst_id, title, sec, end_seconds, str(tid))
+                ok_count += 1
+            except Exception:
+                skip += 1
+                skip_titles.append(title[:48])
+
+        cur = str(self.current_scene.get("id", "")) if self.current_scene else ""
+        if cur and (cur == str(dst_id) or cur == str(src_id)):
+            self.reload_current_scene()
+
+        if skip == 0:
+            messagebox.showinfo(self.tr("marker_xfer_title"), self.tr("marker_xfer_done").format(n=ok_count))
+        else:
+            hint = ""
+            if skip_titles:
+                hint = "\n" + self.tr("marker_xfer_skip_no_tag").format(t=", ".join(skip_titles[:10]))
+            messagebox.showwarning(
+                self.tr("marker_xfer_title"),
+                self.tr("marker_xfer_partial").format(n=ok_count, m=skip) + hint,
+            )
+        self._xfer_schedule_duration_refresh()
 
     def delete_selected_marker(self) -> None:
         if not self._is_write_enabled():

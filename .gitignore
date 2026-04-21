@@ -4,3 +4,6 @@ __pycache__/
 app_config.json
 backups/
 backup_stash_last_path.txt
+build/
+dist/
+*.egg-info/
