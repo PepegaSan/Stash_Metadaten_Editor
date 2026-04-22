@@ -7,3 +7,6 @@ backup_stash_last_path.txt
 build/
 dist/
 *.egg-info/
+.cursor/
+Thumbs.db
+.DS_Store

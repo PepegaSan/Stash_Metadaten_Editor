@@ -2,7 +2,7 @@
 
 Desktop GUI (CustomTkinter) for editing Stash **scene tags** and **scene markers** via the GraphQL API.
 
-**Repository:** [https://github.com/PepegaSan/Stash_Metadaten_Editor](https://github.com/PepegaSan/Stash_Metadaten_Editor)
+**Clone:** use your GitHub repository URL (fork or upstream) after publishing.
 
 ## Screenshot
 
@@ -15,45 +15,41 @@ Desktop GUI (CustomTkinter) for editing Stash **scene tags** and **scene markers
 ## Features
 
 - Connect to Stash via GraphQL URL + optional API key
-- Browse scenes and load scene details quickly
-- Edit scene tags (add/remove/overwrite)
-- Edit scene markers (create/update/delete)
-- **Copy markers** between two scenes (Markers tab): enter source + target Stash URLs or numeric scene ids, or use **quick fill** — **loaded scene → source/target**, **clipboard → source/target** — then **Transfer**. **Swap** exchanges the two fields. A **duration hint** appears when both ids are valid (rough length check before copying times). All writes require the backup checkbox like the rest of the app.
-- Optional **Player** window (Markers tab): paste a Stash scene URL, preview the local file with OpenCV, press **I** / **O** for start/end + title, then **searchable primary-tag list** (prefix filter); **clicking a tag saves** the marker immediately when the backup checkbox is enabled (requires `opencv-python-headless`; see `requirements.txt`)
-- Marker time input supports `HH:MM:SS`, `MM:SS`, and raw seconds
-- Batch tools:
-  - Remove a tag from all scenes
-  - Search by filename/path terms and apply a tag to all matches or only selected matches
-- Open current scene directly in Stash browser view
-- Built-in backup safety gate for write actions
+- **Scenes** tab: search, load scenes, open in browser, clipboard id/URL, **Marker preview player** button next to the scene id row
+- Edit scene tags (add/remove/overwrite) on the **Tags** tab
+- **Markers** tab: create/update/delete markers; **Player** opens the OpenCV preview (same as Scenes/Batch); loading a scene on **Scenes** keeps the player URL/video in sync when the player window is open
+- **Copy markers** between two scenes: source + target Stash URLs or numeric ids, **quick fill** from loaded scene or clipboard, **Swap**, **Transfer**, optional duration hint. Writes require the backup checkbox like the rest of the app
+- **Marker preview player** (optional, `opencv-python-headless`): paste Stash scene URL or id, load local file, **I** / **O** for start/end + title, searchable primary-tag list; **right-click video** → open scene in Stash browser; settings (window geometry, scrub steps, fps, speed) persisted in `app_config.json` under `marker_player`
+- Marker times: `HH:MM:SS`, `MM:SS`, or raw seconds
+- **Batch** tab:
+  - Search by filename/path (AND with comma-separated terms); apply a tag to all matches or **only selected rows**
+  - **Detach tag from matches** with the same scope; if **only selected** is on and rows are checked, the tag dropdown lists **only tags that appear on at least one selected scene** (not the full global tag list); free-text tag entry still accepts any name
+  - **Player** button in the detach row
+- Open current scene in the Stash web UI
+- Backup safety gate for writes
 
 ## Backup Safety (Important)
 
-Before running write actions (tag/marker changes, batch updates), create a backup first.
+Before write actions (tags, markers, batch), create a Stash data backup.
 
-Use:
-
-- `backup_stash.bat` directly, or
-- `Start backup` button in the app header
-
-The app enforces a write lock checkbox that must be enabled each app start before saving.
+- Run `backup_stash.bat`, or use **Start backup** in the app header  
+- The app requires the write-guard checkbox each session before saving
 
 ## Setup
 
 Requirements:
 
-- **Windows** (the included `.bat` helpers are for Windows).
-- **Python 3.10+** with the `python` command on `PATH`, or the **`py`** launcher (`py -3`).
+- **Windows** (included `.bat` helpers target Windows)
+- **Python 3.10+** on `PATH` as `python`, or the **`py`** launcher (`py -3`)
 
 Steps:
 
-1. Run **`install.bat`** in the project folder.
-   - Choose **Y** for a virtual environment (recommended): creates or reuses **`.venv`** and installs dependencies with **`.venv\Scripts\python.exe -m pip`**.
-   - Choose **N** to install into your global Python (uses `python` or `py -3` as detected).
-   - You can optionally upgrade **pip** before installing from **`requirements.txt`**.
-2. Run **`start.bat`** to launch the app. It prefers **`.venv\Scripts\python.exe`** when present.
+1. Run **`install.bat`** in the project folder  
+   - **Y**: virtualenv **`.venv`** + `pip install -r requirements.txt`  
+   - **N**: install into the active Python  
+2. Run **`start.bat`** (prefers **`.venv\Scripts\python.exe`**)
 
-Manual setup (optional):
+Manual venv example:
 
 ```bat
 py -3 -m venv .venv
@@ -62,52 +58,48 @@ py -3 -m venv .venv
 .venv\Scripts\python.exe app.py
 ```
 
-## Build Onefile EXE (Windows)
+## One-file EXE (PyInstaller, Windows)
 
-Run:
+Run **`build_onefile.bat`**. It installs `requirements.txt`, upgrades PyInstaller, cleans `build/` and `dist/`, then builds with:
 
-- `build_onefile.bat`
+- **Spec:** `packages/stash_scene_marker_editor_onefile.spec` (windowed one-file, no console)
 
-It prefers **`.venv\Scripts\python.exe`**, otherwise **`python`**, otherwise **`py -3`** (same idea as `start.bat` / `install.bat`). It runs **`pip install -r requirements.txt`** so OpenCV/Pillow are present, then upgrades **PyInstaller** and builds.
+The spec bundles **CustomTkinter**, **`marker_preview_player`**, **`theme_palette`**, **OpenCV** and **Pillow** via `collect_all`, plus **`UI.png`**. The main script entry is **`app.py`**.
 
-The build uses the PyInstaller spec `packages/stash_scene_marker_editor_onefile.spec` (windowed one-file EXE, no console). The bundle includes **CustomTkinter**, **`marker_preview_player`** (lazy import), **OpenCV** and **Pillow** data/binaries via `collect_all`, plus `UI.png` for the README screenshot asset.
-
-Output:
+Outputs:
 
 - `dist/stash_scene_marker_editor.exe`
-- `dist/backup_stash.bat`
+- `dist/backup_stash.bat` (copy from repo root; the in-app backup button runs this next to the EXE)
 
-Keep `backup_stash.bat` next to the EXE, because the in-app `Start backup` button launches that file.
-
-Note: If `backup_stash.bat` is missing next to the EXE, the app now auto-creates it when you click `Start backup`.
+If `backup_stash.bat` is missing beside the EXE, the app can recreate it when you use **Start backup**.
 
 ## Usage
 
-1. Enter your Stash URL (for example `http://localhost:9999` or `http://localhost:9999/graphql`)
-2. Click `Connect`
-3. Work in tabs:
-   - `Scenes`: search/load scenes
-   - `Tags`: manage scene tags and global tags
-   - `Markers`: edit scene markers
-   - `Batch`: apply bulk tag operations
+1. Set the GraphQL URL (e.g. `http://127.0.0.1:9999/graphql`) and optional API key → **Connect**
+2. Tabs: **Scenes**, **Tags**, **Markers**, **Batch**
 
-## Batch Search Terms
+## Batch search syntax
 
-- Single term: `dog`
-- Multiple required terms (AND): `cat, dog`
-- Empty search field + search button: loads all scenes
+- One term: substring in path/filename  
+- Several terms (AND): `cat, dog`  
+- Empty field + search: load all scenes (large result — use carefully)
 
-## Files
+## Files (overview)
 
-- `app.py` - main GUI app
-- `marker_preview_player.py` - optional OpenCV preview window (Markers tab → Player)
-- `UI.png` - UI screenshot (README) / bundled with the one-file EXE
-- `packages/stash_scene_marker_editor_onefile.spec` - PyInstaller one-file build spec
-- `install.bat` - dependency setup
-- `start.bat` - app launcher
-- `backup_stash.bat` - timestamped zip backup helper
+| Path | Role |
+|------|------|
+| `app.py` | Main application |
+| `marker_preview_player.py` | Optional OpenCV player window |
+| `theme_palette.py` | Dark/light color tokens |
+| `packages/stash_scene_marker_editor_onefile.spec` | PyInstaller one-file spec |
+| `build_onefile.bat` | Build script for the EXE |
+| `install.bat` / `start.bat` | Setup and launch |
+| `backup_stash.bat` | Optional DB/files ZIP helper |
+| `requirements.txt` | Python dependencies |
+| `UI.png` | README screenshot (also bundled in EXE) |
+
+Local settings are stored in **`app_config.json`** (ignored by git via `.gitignore`); do not commit real endpoints or API keys.
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0.  
-See `LICENSE` for details.
+Licensed under the GNU General Public License v3.0 — see **`LICENSE`**.

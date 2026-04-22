@@ -1,5 +1,9 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""One-file windowed build. Run via: pyinstaller packages/stash_scene_marker_editor_onefile.spec"""
+"""One-file windowed build for app.py (Scenes, Tags, Markers, Batch + optional marker player).
+
+Run: pyinstaller packages/stash_scene_marker_editor_onefile.spec
+Or: build_onefile.bat (from repo root).
+"""
 
 from pathlib import Path
 

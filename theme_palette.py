@@ -1,4 +1,4 @@
-"""Stashmarker / Deepfake_smoother-style palette. See design_kit/theme_palette.py."""
+"""Dark/light UI palette (graphite panels, cyan accents). See design_kit/theme_palette.py."""
 
 PALETTE_DARK = {
     "bg": "#0c0c12",
@@ -13,6 +13,7 @@ PALETTE_DARK = {
     "gold": "#c9a227",
     "gold_dim": "#6b5a12",
     "stop": "#e53935",
+    "player_btn": "#e57373",
     "btn_rim": "#050508",
     "primary_border": "#021a22",
 }
@@ -30,6 +31,7 @@ PALETTE_LIGHT = {
     "gold": "#a67c00",
     "gold_dim": "#c9a227",
     "stop": "#c62828",
+    "player_btn": "#c62828",
     "btn_rim": "#1e2430",
     "primary_border": "#005a75",
 }

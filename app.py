@@ -32,6 +32,23 @@ def extract_stash_scene_id_from_clipboard(text: str) -> Optional[str]:
     if re.fullmatch(r"\d+", raw):
         return raw
     return None
+
+
+def stash_base_url_from_endpoint(endpoint: str) -> Optional[str]:
+    ep = (endpoint or "").strip().rstrip("/")
+    if not ep:
+        return None
+    if ep.lower().endswith("/graphql"):
+        return ep[: -len("/graphql")]
+    return ep
+
+
+def stash_scene_browser_url(endpoint: str, scene_id: str) -> Optional[str]:
+    base = stash_base_url_from_endpoint(endpoint)
+    sid = (scene_id or "").strip()
+    if not base or not sid:
+        return None
+    return f"{base}/scenes/{sid}"
 BACKUP_BAT_CONTENT = r"""@echo off
 setlocal EnableExtensions EnableDelayedExpansion
 cd /d "%~dp0"
@@ -209,6 +226,18 @@ I18N = {
         "clipboard_empty_body": "Kein Text in der Zwischenablage (zuerst URL oder Szenen-ID kopieren).",
         "clipboard_invalid_title": "Keine Szenen-ID erkannt",
         "clipboard_invalid_body": "Erwartet wird eine reine Ziffern-ID oder eine Stash-URL mit …/scenes/123",
+        "scenes_section_search": "Suchen & Treffer",
+        "scenes_section_results": "Trefferliste",
+        "scenes_section_loaded": "Geladene Szene",
+        "scene_search_empty": "Keine Treffer — Suchbegriff ändern oder Stash/Verbindung prüfen.",
+        "scene_search_enter_hint": "Enter im Suchfeld startet die Suche.",
+        "scene_id_row_hint": "Klick: Szenen-ID übernehmen · Shift+Klick: nur markieren · Doppelklick: laden. Rechtsklick: u. a. Stash-URL kopieren.",
+        "scene_loaded_badge": "Geladen",
+        "scenes_copied": "In Zwischenablage kopiert.",
+        "context_copy_sid": "Szenen-ID kopieren",
+        "context_copy_path": "Dateipfad kopieren",
+        "context_copy_stash_url": "Stash-Szenen-URL kopieren",
+        "ctx_copy_path_empty": "Kein Dateipfad für diese Zeile.",
         "open_in_stash": "In Stash öffnen",
         "context_open_stash": "In Stash öffnen",
         "context_open_explorer": "Ordner im Explorer öffnen",
@@ -217,7 +246,37 @@ I18N = {
         "ctx_open_folder_failed": "Ordner konnte nicht geöffnet werden",
         "no_scene_loaded": "Keine Szene geladen",
         "tags_loaded_scene": "Tags der geladenen Szene (eine pro Zeile)",
+        "tags_section_scene": "Szene-Tags",
+        "tags_section_global": "Stash-Tagverwaltung (Tag-Einträge)",
+        "tags_global_scope_hint": "«Tag in Stash löschen» entfernt den Tag-Eintrag in Stash. Nur die Zuordnung «Szene hat diesen Tag» bei den passenden Szenen streichen, ohne den Eintrag zu löschen: Tab «Batch», untere Karte «Von Treffern abnehmen» (gleiche Suche/Liste wie «Tag anwenden»).",
+        "tags_active_scene": "Aktive Szene: {id} · {title}",
+        "tags_no_scene_hint": "Keine Szene geladen — im Tab «Szenen» eine Szene laden, dann hier «Aus Szene laden» oder diesen Tab erneut öffnen (wenn automatisches Laden aktiv ist).",
+        "tags_autoload_label": "Tab öffnen: Tags aus Stash laden (nur ohne offene ungespeicherte Änderungen)",
+        "markers_autoload_label": "Tab öffnen: Marker aus geladener Szene übernehmen (nur ohne offene Formular-Änderungen)",
+        "markers_no_scene_hint": "Keine Szene geladen — im Tab «Szenen» eine Szene laden, dann «Marker aus Szene laden» oder diesen Tab erneut öffnen (wenn automatisches Laden aktiv ist).",
+        "markers_discard_loadfrom_body": "Das Marker-Formular wurde geändert. Mit den Markern der geladenen Szene überschreiben?",
+        "markers_discard_switch_body": "Das Marker-Formular wurde geändert und nicht gespeichert. Trotzdem die Szene wechseln?",
+        "markers_discard_reload_body": "Das Marker-Formular wurde geändert. Mit den Daten aus Stash überschreiben?",
+        "editors_discard_switch_both": "Tag-Liste und Marker-Formular wurden geändert und nicht gespeichert. Trotzdem die Szene wechseln?",
+        "editors_discard_reload_both": "Tag-Liste und Marker-Formular wurden geändert. Mit den Daten aus Stash überschreiben?",
+        "scene_editor_discard_title": "Ungespeicherte Änderungen",
+        "markers_dirty_badge": "Marker ungespeichert",
+        "context_open_markers_tab": "Im Marker-Tab öffnen",
+        "tags_dirty_badge": "Ungespeichert",
+        "tags_discard_title": "Tag-Editor",
+        "tags_discard_switch_body": "Die Tag-Liste wurde geändert und nicht gespeichert. Trotzdem die Szene wechseln und den Editor verwerfen?",
+        "tags_discard_reload_body": "Die Tag-Liste wurde geändert. Mit den Daten aus Stash überschreiben (Änderungen verwerfen)?",
+        "tags_discard_loadfrom_body": "Die Tag-Liste wurde geändert. Mit den Tags aus der geladenen Szene überschreiben?",
+        "tags_revert_title": "Änderungen verwerfen?",
+        "tags_revert_body": "Editor auf den zuletzt geladenen Stand zurücksetzen?",
+        "tags_unknown_hint": "Beim Speichern werden nur bereits in Stash existierende Tag-Namen akzeptiert.",
+        "tags_esc_hint": "Esc im Tag-Editor: ungespeicherte Änderungen zurücksetzen.",
+        "tags_reverted": "Tag-Liste zurückgesetzt.",
+        "context_copy_tag_name": "Tag kopieren",
+        "context_tags_remove_line": "Zeile aus Editor entfernen",
+        "context_tags_use_for_remove": "Für «Entfernen» auswählen",
         "load_from_scene": "Aus Szene laden",
+        "tags_load_scene_btn": "Szene laden",
         "tag_add_to_scene": "Tag zur Szene hinzufügen",
         "add_to_scene": "Zur Szene hinzufügen",
         "tag_remove_from_scene": "Tag aus Szene entfernen",
@@ -226,11 +285,24 @@ I18N = {
         "save_all_scene_tags": "Alle aktuellen Szene-Tags speichern (komplett übernehmen)",
         "new_global_tag_ph": "Neuen globalen Tag eingeben",
         "add_tag": "Tag hinzufügen",
-        "select_global_tag_delete": "Globalen Tag zum Löschen auswählen",
-        "delete_tag": "Tag löschen",
+        "select_global_tag_delete": "Tag-Eintrag in Stash zum Löschen wählen",
+        "delete_tag": "Tag in Stash löschen",
+        "replace_tag_section": "Tag auf allen Szenen ersetzen (nur Szene-Tags; Marker-Primary-Tags bleiben unverändert).",
+        "replace_tag_old_ph": "Alter Tag …",
+        "replace_tag_new_ph": "Neuer Tag …",
+        "replace_tag_global_btn": "Global ersetzen",
+        "replace_tag_bad_title": "Tag ersetzen",
+        "replace_tag_bad_old": "Bitte einen existierenden Tag unter „Alter Tag“ wählen.",
+        "replace_tag_bad_new": "Bitte einen neuen Tag-Namen wählen oder eintragen.",
+        "replace_tag_same": "Alter und neuer Tag dürfen nicht identisch sein.",
+        "replace_tag_confirm": "{n} Szenen haben den Tag „{old}“. Auf allen durch „{new}“ ersetzen?",
+        "replace_tag_none": "Keine Szene hat diesen Tag — nichts geändert.",
+        "replace_tag_done": "Tag auf {n} Szenen ersetzt.",
+        "replace_tag_done_title": "Ersetzen abgeschlossen",
         "note_tag_marker": "Hinweis: Tags und Marker sind getrennt. Marker können ohne passenden Tag weiter existieren.",
         "load_markers_scene": "Marker aus Szene laden",
         "select_marker": "Marker auswählen",
+        "marker_clear_pick_btn": "Auswahl löschen",
         "title_ph": "Titel",
         "start_ph": "Start (HH:MM:SS)",
         "end_ph": "Ende (HH:MM:SS)",
@@ -243,10 +315,29 @@ I18N = {
         "save": "Speichern",
         "delete": "Löschen",
         "batch_ready": "Batch bereit",
-        "remove_tag_all_scenes": "Tag global aus allen Szenen entfernen",
+        "batch_section_remove": "Von Treffern abnehmen (nur Szene-Tags)",
+        "batch_section_search": "Tag per Dateiname / Pfad",
+        "batch_section_results": "Trefferliste",
+        "batch_keyword_enter_hint": "Enter im Suchfeld startet die Treffer-Suche.",
+        "batch_results_double_hint": "Doppelklick auf eine Zeile: Szene in Stash öffnen.",
+        "batch_scope_section": "Umfang (Tag anwenden & von Treffern abnehmen)",
+        "batch_scope_shared_hint": "Gilt für «Tag anwenden» und «Von Treffern abnehmen»; bei «Nur ausgewählte» Zeilen in der Trefferliste markieren.",
+        "batch_search_empty": "Keine Treffer — Suchbegriffe ändern oder ohne Filter alle Szenen laden.",
+        "batch_no_scenes": "Keine Szenen von Stash geladen.",
+        "batch_remove_confirm": "Tag „{tag}“ wirklich bei {n} Treffer-Szenen abnehmen (nur Szene-Listen, Tag bleibt in Stash)?",
+        "batch_remove_none": "Im gewählten Umfang hat keine Szene diesen Tag — nichts geändert.",
+        "batch_remove_done": "Tag bei {n} Treffer-Szenen abgenommen (Szene-Tags).",
+        "batch_no_selection_title": "Keine Auswahl",
+        "batch_no_selection_body": "„Nur ausgewählte“ ist aktiv, aber es ist keine Zeile markiert. Zeilen mit Klick oder Strg+Klick wählen.",
+        "batch_idle_hint": "Suchbegriffe eintragen und «Treffer suchen» — leeres Feld lädt alle Szenen in die Liste.",
+        "batch_tag_op_title": "Batch",
+        "batch_tag_unknown": "Tag nicht in Stash gefunden — Dropdown oder exakten Namen verwenden.",
+        "batch_status_search_done": "{n} Treffer (Filter: {terms})",
+        "batch_terms_all": "alle Dateien",
+        "remove_tag_all_scenes": "Gleiche Treffer wie bei «Tag anwenden»: Suchbegriffe im Pfad, «Alle Treffer» oder markierte Zeilen in der Liste darüber. Leeres Suchfeld = alle Szenen aus Stash (vorsichtig nutzen). Der Tag-Eintrag in Stash bleibt — löschen: Tab «Tags» → «Tag in Stash löschen». Marker-Primary-Tags bleiben unberührt.",
         "tag_name_freetext": "Tagname (frei eingeben oder Dropdown)",
         "select_tag_remove": "Tag zum Entfernen wählen",
-        "remove_tag_all_btn": "Tag aus allen Szenen entfernen",
+        "remove_tag_all_btn": "Von Treffern abnehmen",
         "add_tag_filename": "Tag per Dateiname vergeben",
         "search_terms_ph": "Suchwörter im Dateinamen/Pfad (z.B. katze, hund)",
         "search_matches": "Treffer suchen",
@@ -274,10 +365,21 @@ I18N = {
         "marker_player_url_label": "Stash-Szenen-URL",
         "marker_player_url_ph": "https://…/scenes/123 oder nur 123",
         "marker_player_load_btn": "Video laden",
-        "marker_player_hint": "Video: Slider / Pfeiltasten ±1 Frame, Buttons ±100. I = Startzeit ins Marker-Formular, O = Ende + Titel-Dialog + Primary-Tag wählen. Klick ins Bild fokussiert Tasten (nicht während du die URL tippst).",
+        "marker_player_hint": "Slider scrubben, Pfeiltasten ±Feinschritt, Umschalt+Pfeil ±Grobschritt. I = Start ins Marker-Formular, O = Ende + Titel + Primary-Tag. F11 Vollbild, Esc beenden. Fenstergröße und Schritte werden gespeichert.",
         "marker_player_playback_fps": "Wiedergabe fps:",
+        "marker_player_playback_speed": "Tempo:",
+        "marker_player_fine_step": "Fein:",
+        "marker_player_coarse_step": "Grob:",
+        "marker_player_fullscreen_btn": "Vollbild",
+        "marker_player_keys_btn": "Tasten…",
+        "marker_player_keys_title": "Marker-Player: Tasten",
+        "marker_player_keys_body": "• Pfeil links/rechts: ±Feinschritt (Menü „Fein“)\n• Umschalt + Pfeil: ±Grobschritt (Menü „Grob“)\n• I: Startzeit ins Marker-Formular\n• O: Ende + Titel-Dialog (+ Primary-Tag bei neuem Marker)\n• Enter in der URL-Zeile: Video laden\n• F11: Vollbild an/aus (Esc: Vollbild aus)",
+        "marker_player_need_video_title": "Player",
+        "marker_player_need_video_body": "Bitte zuerst ein Video laden.",
         "marker_player_bad_url_title": "URL",
         "marker_player_bad_url_body": "Bitte eine Stash-URL mit /scenes/… oder nur die numerische Szenen-ID einfügen.",
+        "marker_player_open_stash_no_scene_title": "Keine Szenen-ID",
+        "marker_player_open_stash_no_scene_body": "Trage oben eine Stash-Szenen-URL (…/scenes/123) oder eine Ziffern-ID ein, oder lade eine Szene im Editor.",
         "marker_player_no_path_title": "Kein Dateipfad",
         "marker_player_no_path_body": "Stash liefert für diese Szene keinen Videopfad.",
         "marker_player_load_fail_title": "Stash",
@@ -290,9 +392,9 @@ I18N = {
         "marker_player_title_dialog_title": "Marker-Titel",
         "marker_player_title_dialog_prompt": "Name der Markierung:",
         "marker_player_primary_title": "Primary-Tag",
-        "marker_player_primary_body": "Stash braucht einen Primary-Tag. Tippe zum Filtern (z. B. „hu“ → nur Tags die mit „hu“ beginnen). Klick auf einen Tag speichert den Marker sofort (wenn Backup-Häkchen aktiv ist).",
+        "marker_player_primary_body": "Stash braucht einen Primary-Tag. Tippe zum Filtern (z. B. „pre“ → nur Tags die mit „pre“ beginnen). Klick auf einen Tag speichert den Marker sofort (wenn Backup-Häkchen aktiv ist).",
         "marker_player_primary_or_new_ph": "Neuer Tag (nicht in der Liste) — Enter oder Button",
-        "marker_player_tag_search_ph": "Tag suchen (Präfix, z. B. hu)",
+        "marker_player_tag_search_ph": "Tag suchen (Präfix, z. B. pre)",
         "marker_player_new_tag_btn": "Neuen Tag übernehmen + speichern",
         "marker_player_primary_later": "Später",
         "marker_player_primary_empty": "Bitte einen Tag aus der Liste wählen oder einen neuen Namen eintragen.",
@@ -300,6 +402,9 @@ I18N = {
         "marker_player_list_truncated": "… {n} weitere — weiter eingrenzen.",
         "marker_player_autosave_blocked_title": "Speichern",
         "marker_player_autosave_blocked_body": "Marker ist im Formular gesetzt. Bitte zuerst das Backup-Häkchen setzen, dann „Speichern“ im Marker-Tab — oder Häkchen setzen und den Tag hier erneut wählen.",
+        "marker_player_scene_switch_cancelled_title": "Szene unverändert",
+        "marker_player_scene_switch_cancelled_body": "Der Editor bleibt bei der bisherigen Szene — das neue Video wurde nicht geladen. Passe die URL im Player an oder wechsle zuerst im Tab «Szenen» die Szene.",
+        "marker_player_scene_sync_failed_body": "Die Szene im Editor ließ sich nicht mit der Player-URL abgleichen.",
         "marker_xfer_title": "Marker kopieren (URL → URL)",
         "marker_xfer_src_ph": "Quelle: Stash-URL oder Szenen-ID",
         "marker_xfer_dst_ph": "Ziel: Stash-URL oder Szenen-ID",
@@ -318,12 +423,9 @@ I18N = {
         "marker_xfer_dur_line": "Quelle {sa} | Ziel {da} | Differenz {dd} ({pct:.1f}% der Quell-Länge)",
         "marker_xfer_dur_ok_hint": "Längen wirken ähnlich.",
         "marker_xfer_dur_warn_hint": "Hinweis: größere Längen-Differenz — Marker-Zeiten ggf. prüfen.",
-        "marker_xfer_quick_editor": "Im Editor geladen:",
-        "marker_xfer_quick_clip": "Zwischenablage:",
-        "marker_xfer_to_src": "Als Quelle",
-        "marker_xfer_to_dst": "Als Ziel",
+        "marker_xfer_toggle_expand": "Marker kopieren (URL → URL) — Bereich einblenden",
+        "marker_xfer_toggle_collapse": "Marker kopieren (URL → URL) — Bereich ausblenden",
         "marker_xfer_swap": "Tauschen",
-        "marker_xfer_no_editor_scene": "Keine Szene im Editor geladen (Szenen-Tab: Szene laden).",
     },
     "en": {
         "connect": "Connect",
@@ -346,6 +448,18 @@ I18N = {
         "clipboard_empty_body": "Clipboard is empty (copy a Stash scene URL or numeric scene ID first).",
         "clipboard_invalid_title": "No scene ID found",
         "clipboard_invalid_body": "Expected digits only, or a Stash URL containing …/scenes/123",
+        "scenes_section_search": "Search & results",
+        "scenes_section_results": "Search results",
+        "scenes_section_loaded": "Loaded scene",
+        "scene_search_empty": "No matches — try different terms or check Stash/connection.",
+        "scene_search_enter_hint": "Press Enter in the search field to run the search.",
+        "scene_id_row_hint": "Click: apply scene ID · Shift+click: highlight only · Double-click: load. Right-click: copy Stash scene URL, etc.",
+        "scene_loaded_badge": "Loaded",
+        "scenes_copied": "Copied to clipboard.",
+        "context_copy_sid": "Copy scene ID",
+        "context_copy_path": "Copy file path",
+        "context_copy_stash_url": "Copy Stash scene URL",
+        "ctx_copy_path_empty": "No file path for this row.",
         "open_in_stash": "Open in Stash",
         "context_open_stash": "Open in Stash",
         "context_open_explorer": "Open folder in File Explorer",
@@ -354,7 +468,37 @@ I18N = {
         "ctx_open_folder_failed": "Could not open folder",
         "no_scene_loaded": "No scene loaded",
         "tags_loaded_scene": "Loaded scene tags (one per line)",
+        "tags_section_scene": "Scene tags",
+        "tags_section_global": "Stash tag entries (library)",
+        "tags_global_scope_hint": "“Delete tag in Stash” removes the tag entity from Stash. To detach a tag from scenes using the same search/selection as batch apply, use the Batch tab — bottom card (“Detach from matches”).",
+        "tags_active_scene": "Active scene: {id} · {title}",
+        "tags_no_scene_hint": "No scene loaded — load one in the Scenes tab, then use “Load from scene” here, or revisit this tab (if auto-load is enabled).",
+        "tags_autoload_label": "When opening this tab: load tags from Stash (only if there are no unsaved edits)",
+        "markers_autoload_label": "When opening this tab: load markers from the loaded scene (only if the marker form has no unsaved edits)",
+        "markers_no_scene_hint": "No scene loaded — load one in the Scenes tab, then use “Load markers from scene”, or revisit this tab (if auto-load is enabled).",
+        "markers_discard_loadfrom_body": "The marker form was edited. Overwrite with markers from the loaded scene?",
+        "markers_discard_switch_body": "The marker form was edited but not saved. Switch scene anyway?",
+        "markers_discard_reload_body": "The marker form was edited. Overwrite with data from Stash?",
+        "editors_discard_switch_both": "Tags and the marker form were edited but not saved. Switch scene anyway?",
+        "editors_discard_reload_both": "Tags and the marker form were edited. Overwrite with data from Stash?",
+        "scene_editor_discard_title": "Unsaved changes",
+        "markers_dirty_badge": "Unsaved markers",
+        "context_open_markers_tab": "Open in Markers tab",
+        "tags_dirty_badge": "Unsaved",
+        "tags_discard_title": "Tag editor",
+        "tags_discard_switch_body": "Tag list was edited but not saved. Switch scene anyway and discard editor changes?",
+        "tags_discard_reload_body": "Tag list was edited. Overwrite with data from Stash (discard local changes)?",
+        "tags_discard_loadfrom_body": "Tag list was edited. Overwrite with tags from the loaded scene?",
+        "tags_revert_title": "Discard changes?",
+        "tags_revert_body": "Reset the editor to the last loaded state?",
+        "tags_unknown_hint": "Saving only accepts tag names that already exist in Stash.",
+        "tags_esc_hint": "Esc in the tag editor: revert unsaved changes.",
+        "tags_reverted": "Tag list reverted.",
+        "context_copy_tag_name": "Copy tag name",
+        "context_tags_remove_line": "Remove line from editor",
+        "context_tags_use_for_remove": "Use for “Remove from scene”",
         "load_from_scene": "Load from scene",
+        "tags_load_scene_btn": "Load scene",
         "tag_add_to_scene": "Tag to add to scene",
         "add_to_scene": "Add to scene",
         "tag_remove_from_scene": "Tag to remove from scene",
@@ -363,11 +507,24 @@ I18N = {
         "save_all_scene_tags": "Save all current scene tags (overwrite scene tags)",
         "new_global_tag_ph": "Enter new global tag",
         "add_tag": "Add tag",
-        "select_global_tag_delete": "Select global tag to delete",
-        "delete_tag": "Delete tag",
+        "select_global_tag_delete": "Pick tag entry to delete in Stash",
+        "delete_tag": "Delete tag in Stash",
+        "replace_tag_section": "Replace tag on all scenes (scene tags only; marker primary tags are not changed).",
+        "replace_tag_old_ph": "Old tag …",
+        "replace_tag_new_ph": "New tag …",
+        "replace_tag_global_btn": "Replace globally",
+        "replace_tag_bad_title": "Replace tag",
+        "replace_tag_bad_old": "Pick an existing tag in “Old tag”.",
+        "replace_tag_bad_new": "Enter or pick a new tag name.",
+        "replace_tag_same": "Old and new tag must be different.",
+        "replace_tag_confirm": "{n} scenes have tag “{old}”. Replace all with “{new}”?",
+        "replace_tag_none": "No scene has this tag — nothing to do.",
+        "replace_tag_done": "Tag replaced on {n} scenes.",
+        "replace_tag_done_title": "Replace complete",
         "note_tag_marker": "Note: tags and markers are separate. Markers can still exist without a matching tag.",
         "load_markers_scene": "Load markers from scene",
         "select_marker": "Select marker",
+        "marker_clear_pick_btn": "Clear selection",
         "title_ph": "Title",
         "start_ph": "Start (HH:MM:SS)",
         "end_ph": "End (HH:MM:SS)",
@@ -380,10 +537,29 @@ I18N = {
         "save": "Save",
         "delete": "Delete",
         "batch_ready": "Batch ready",
-        "remove_tag_all_scenes": "Remove tag from all scenes",
+        "batch_section_remove": "Detach from matches (scene tags only)",
+        "batch_section_search": "Add tag by filename / path filter",
+        "batch_section_results": "Match list",
+        "batch_keyword_enter_hint": "Press Enter in the search field to run the match search.",
+        "batch_results_double_hint": "Double-click a row to open the scene in Stash.",
+        "batch_scope_section": "Scope (apply tag & detach from matches)",
+        "batch_scope_shared_hint": "Applies to “Apply tag” and “Detach from matches”; for “Only selected”, select rows in the match list.",
+        "batch_search_empty": "No matches — change search terms, or search with an empty field to load all scenes.",
+        "batch_no_scenes": "No scenes returned from Stash.",
+        "batch_remove_confirm": "Really detach “{tag}” from {n} scenes in the current scope (scene tag lists only; tag entry stays in Stash)?",
+        "batch_remove_none": "No scene in the current scope has this tag — nothing changed.",
+        "batch_remove_done": "Tag detached from {n} scenes in scope (scene tags).",
+        "batch_no_selection_title": "No selection",
+        "batch_no_selection_body": "“Only selected” is on, but no rows are selected. Click or Ctrl+click rows to select.",
+        "batch_idle_hint": "Enter search terms and click “Search matches” — an empty field loads all scenes into the list.",
+        "batch_tag_op_title": "Batch",
+        "batch_tag_unknown": "Tag not found in Stash — use the dropdown or an exact name.",
+        "batch_status_search_done": "{n} matches (filter: {terms})",
+        "batch_terms_all": "all files",
+        "remove_tag_all_scenes": "Same scope as “Apply tag”: path keywords, “All matches” or checked rows in the list above. Empty search field = all scenes from Stash (use carefully). The tag entry in Stash remains — delete it under Tags → “Delete tag in Stash”. Marker primary tags are unchanged.",
         "tag_name_freetext": "Tag name (free text or dropdown)",
         "select_tag_remove": "Select tag to remove",
-        "remove_tag_all_btn": "Remove tag from all scenes",
+        "remove_tag_all_btn": "Detach from matches",
         "add_tag_filename": "Add tag by filename search",
         "search_terms_ph": "Search terms in filename/path (e.g. cat, dog)",
         "search_matches": "Search matches",
@@ -411,10 +587,21 @@ I18N = {
         "marker_player_url_label": "Stash scene URL",
         "marker_player_url_ph": "https://…/scenes/123 or numeric id only",
         "marker_player_load_btn": "Load video",
-        "marker_player_hint": "Scrub: slider / arrow keys ±1 frame, buttons ±100. I = start time to Marker tab, O = end + title prompt + pick primary tag. Click the image to use keys (not while typing the URL).",
+        "marker_player_hint": "Scrub with the slider; arrows ± fine step, Shift+arrows ± coarse step. I = start to Marker tab, O = end + title + primary tag. F11 fullscreen, Esc exits fullscreen. Window size and steps are saved.",
         "marker_player_playback_fps": "Playback fps:",
+        "marker_player_playback_speed": "Speed:",
+        "marker_player_fine_step": "Fine:",
+        "marker_player_coarse_step": "Coarse:",
+        "marker_player_fullscreen_btn": "Fullscreen",
+        "marker_player_keys_btn": "Keys…",
+        "marker_player_keys_title": "Marker player: keys",
+        "marker_player_keys_body": "• Left/Right: ± fine step (Fine menu)\n• Shift + Left/Right: ± coarse step (Coarse menu)\n• I: start time to Marker form\n• O: end + title dialog (+ primary tag for new markers)\n• Enter in URL row: load video\n• F11: toggle fullscreen (Esc: exit fullscreen)",
+        "marker_player_need_video_title": "Player",
+        "marker_player_need_video_body": "Load a video first.",
         "marker_player_bad_url_title": "URL",
         "marker_player_bad_url_body": "Paste a Stash URL containing /scenes/… or the numeric scene id.",
+        "marker_player_open_stash_no_scene_title": "No scene id",
+        "marker_player_open_stash_no_scene_body": "Enter a Stash scene URL (…/scenes/123) or a numeric id above, or load a scene in the editor.",
         "marker_player_no_path_title": "No file path",
         "marker_player_no_path_body": "Stash has no video path for this scene.",
         "marker_player_load_fail_title": "Stash",
@@ -427,9 +614,9 @@ I18N = {
         "marker_player_title_dialog_title": "Marker title",
         "marker_player_title_dialog_prompt": "Marker name:",
         "marker_player_primary_title": "Primary tag",
-        "marker_player_primary_body": "Stash needs a primary tag. Type to filter (e.g. “hu” → tags starting with “hu”). Click a tag to save the marker immediately (if the backup checkbox is enabled).",
+        "marker_player_primary_body": "Stash needs a primary tag. Type to filter (e.g. “pre” → tags starting with “pre”). Click a tag to save the marker immediately (if the backup checkbox is enabled).",
         "marker_player_primary_or_new_ph": "New tag name (not in list) — Enter or button",
-        "marker_player_tag_search_ph": "Search tag prefix (e.g. hu)",
+        "marker_player_tag_search_ph": "Search tag prefix (e.g. pre)",
         "marker_player_new_tag_btn": "Use new tag + save",
         "marker_player_primary_later": "Later",
         "marker_player_primary_empty": "Pick a tag from the list or enter a new tag name.",
@@ -437,6 +624,9 @@ I18N = {
         "marker_player_list_truncated": "… {n} more — narrow your search.",
         "marker_player_autosave_blocked_title": "Save",
         "marker_player_autosave_blocked_body": "The marker form is filled. Enable the backup checkbox first, then click Save on the Markers tab — or enable it and pick the tag again here.",
+        "marker_player_scene_switch_cancelled_title": "Scene unchanged",
+        "marker_player_scene_switch_cancelled_body": "The editor stayed on the current scene — the new video was not loaded. Adjust the URL in the player or switch scene in the Scenes tab first.",
+        "marker_player_scene_sync_failed_body": "Could not align the editor scene with the player URL.",
         "marker_xfer_title": "Copy markers (URL → URL)",
         "marker_xfer_src_ph": "Source: Stash URL or scene id",
         "marker_xfer_dst_ph": "Target: Stash URL or scene id",
@@ -455,12 +645,9 @@ I18N = {
         "marker_xfer_dur_line": "Source {sa} | Target {da} | Diff {dd} ({pct:.1f}% of source length)",
         "marker_xfer_dur_ok_hint": "Lengths look similar.",
         "marker_xfer_dur_warn_hint": "Note: larger length mismatch — check marker times.",
-        "marker_xfer_quick_editor": "Scene in editor:",
-        "marker_xfer_quick_clip": "Clipboard:",
-        "marker_xfer_to_src": "As source",
-        "marker_xfer_to_dst": "As target",
+        "marker_xfer_toggle_expand": "Copy markers (URL → URL) — show section",
+        "marker_xfer_toggle_collapse": "Copy markers (URL → URL) — hide section",
         "marker_xfer_swap": "Swap",
-        "marker_xfer_no_editor_scene": "No scene loaded in the editor (Scenes tab: load a scene).",
     },
 }
 
@@ -895,17 +1082,25 @@ class App(ctk.CTk):
         self.current_scene: Optional[Dict[str, Any]] = None
         self.tag_name_to_id: Dict[str, str] = {}
         self.marker_option_to_id: Dict[str, str] = {}
+        # Stash marker id when editing an existing marker; None = new marker / none selected.
+        # Do not rely on CTkComboBox.get() alone (readonly/placeholder quirks).
+        self._marker_editor_target_id: Optional[str] = None
         self.scene_line_to_id: Dict[int, str] = {}
         self.marker_line_to_option: Dict[int, str] = {}
         self._marker_player_win: Any = None
         self._xfer_dur_after: Any = None
         self.batch_scene_matches: List[Dict[str, Any]] = []
         self.batch_index_to_scene_id: Dict[int, str] = {}
-        self.batch_scope_all_var = tk.BooleanVar(value=True)
-        self.batch_scope_selected_var = tk.BooleanVar(value=False)
-        self.lang_code = "en"
+        _bss = bool(getattr(self, "config_batch_scope_selected_only", True))
+        self.batch_scope_selected_var = tk.BooleanVar(value=_bss)
+        self.batch_scope_all_var = tk.BooleanVar(value=not _bss)
         self._scene_list_selected_line: Optional[int] = None
+        self._marker_list_selected_line: Optional[int] = None
         self._connection_ok = False
+        self._tags_editor_snapshot = ""
+        self.tags_autoload_var = tk.BooleanVar(value=getattr(self, "config_tags_autoload", True))
+        self.markers_autoload_var = tk.BooleanVar(value=getattr(self, "config_markers_autoload", True))
+        self._markers_form_snapshot = ""
 
         self._appearance = ctk.StringVar(value=self.config_appearance)
         self.status_var = tk.StringVar(value=self.tr("not_connected"))
@@ -957,6 +1152,8 @@ class App(ctk.CTk):
         self._apply_connection_led_colors()
 
     def _build_ui(self) -> None:
+        self._marker_editor_target_id = None
+        self._marker_list_selected_line = None
         self._themed_buttons.clear()
         self._settings_dialog = None
         self._settings_appearance_seg = None
@@ -1142,6 +1339,9 @@ class App(ctk.CTk):
         self._build_page_markers(self.page_markers)
         self._build_page_batch(self.page_batch)
         self._set_nav(self._active_nav)
+        if not getattr(self, "_tags_ctrl_s_bound", False):
+            self.bind_all("<Control-s>", self._on_ctrl_s_save_tags)
+            self._tags_ctrl_s_bound = True
 
     def _button_kw(
         self,
@@ -1164,6 +1364,12 @@ class App(ctk.CTk):
             kw["width"] = width
         if variant == "ghost":
             kw.update(fg_color=p["panel_elev"], hover_color=p["border"], text_color=p["text"])
+        elif variant == "ghost_player":
+            kw.update(
+                fg_color=p["panel_elev"],
+                hover_color=p["border"],
+                text_color=p.get("player_btn", p["stop"]),
+            )
         elif variant == "primary":
             kw.update(
                 fg_color=p["cyan_dim"],
@@ -1284,6 +1490,17 @@ class App(ctk.CTk):
         if hasattr(self, "scene_list_text"):
             try:
                 self.scene_list_text.configure(cursor="arrow")
+            except tk.TclError:
+                pass
+        m_inner = self._marker_list_inner()
+        if m_inner is not None:
+            try:
+                m_inner.configure(cursor="arrow")
+            except tk.TclError:
+                pass
+        if hasattr(self, "marker_list_text"):
+            try:
+                self.marker_list_text.configure(cursor="arrow")
             except tk.TclError:
                 pass
 
@@ -1606,6 +1823,8 @@ class App(ctk.CTk):
             "scene_tag_add_combo",
             "scene_tag_remove_combo",
             "delete_global_tag_combo",
+            "replace_tag_old_combo",
+            "replace_tag_new_combo",
             "marker_selector",
             "marker_tag_combo",
             "batch_remove_tag_combo",
@@ -1619,7 +1838,12 @@ class App(ctk.CTk):
             w = getattr(self, name, None)
             if w is not None:
                 self._style_textbox(w)
-        for name in ("batch_scope_all_checkbox", "batch_scope_selected_checkbox"):
+        for name in (
+            "batch_scope_all_checkbox",
+            "batch_scope_selected_checkbox",
+            "tags_autoload_checkbox",
+            "markers_autoload_checkbox",
+        ):
             w = getattr(self, name, None)
             if w is not None:
                 self._style_scope_checkbox(w)
@@ -1695,8 +1919,33 @@ class App(ctk.CTk):
         self._restyle_status_labels()
         if hasattr(self, "batch_results_frame"):
             self.batch_results_frame.configure(fg_color=p["panel_elev"], border_color=p["border"])
+        for name in (
+            "scenes_search_card",
+            "scenes_results_card",
+            "scenes_loaded_card",
+            "tags_scene_card",
+            "tags_global_card",
+            "batch_remove_card",
+            "batch_scope_card",
+            "batch_search_card",
+            "batch_results_card",
+        ):
+            w = getattr(self, name, None)
+            if w is not None:
+                try:
+                    w.configure(fg_color=p["panel_elev"], border_color=p["border"])
+                except tk.TclError:
+                    pass
         self._apply_scene_list_selection_style()
+        self._apply_marker_list_selection_style()
         self._restyle_settings_dialog()
+        mpw = getattr(self, "_marker_player_win", None)
+        if mpw is not None:
+            try:
+                if mpw.winfo_exists() and hasattr(mpw, "sync_palette_from_app"):
+                    mpw.sync_palette_from_app()
+            except tk.TclError:
+                pass
 
     def _scene_list_inner(self) -> Optional[tk.Text]:
         if not hasattr(self, "scene_list_text"):
@@ -1716,29 +1965,101 @@ class App(ctk.CTk):
         inner = self._scene_list_inner()
         if inner is None:
             return
-        self.scene_list_text.configure(state="normal")
         inner.tag_remove("scene_sel", "1.0", "end")
-        self.scene_list_text.configure(state="disabled")
 
     def _set_scene_list_selection_line(self, line: int) -> None:
         inner = self._scene_list_inner()
         if inner is None:
             return
-        self.scene_list_text.configure(state="normal")
         inner.tag_remove("scene_sel", "1.0", "end")
         inner.tag_add("scene_sel", f"{line}.0", f"{line}.end")
-        self.scene_list_text.configure(state="disabled")
+
+    def _marker_list_inner(self) -> Optional[tk.Text]:
+        if not hasattr(self, "marker_list_text"):
+            return None
+        inner = getattr(self.marker_list_text, "_textbox", None)
+        return inner if isinstance(inner, tk.Text) else None
+
+    def _apply_marker_list_selection_style(self) -> None:
+        inner = self._marker_list_inner()
+        if inner is None:
+            return
+        pal = self._pal
+        ap = (self._appearance.get() or "dark").strip().lower()
+        if ap == "light":
+            inner.tag_configure(
+                "marker_sel",
+                background=pal["cyan_dim"],
+                foreground=pal["text"],
+                font=("Segoe UI Semibold", 12),
+            )
+        else:
+            inner.tag_configure(
+                "marker_sel",
+                background=pal["cyan"],
+                foreground=pal["bg"],
+                font=("Segoe UI Semibold", 12),
+            )
+        ln = getattr(self, "_marker_list_selected_line", None)
+        if ln is not None:
+            try:
+                inner.tag_remove("marker_sel", "1.0", "end")
+                inner.tag_add("marker_sel", f"{ln}.0", f"{ln}.end")
+            except tk.TclError:
+                pass
+
+    def _set_marker_list_selection_line(self, line: Optional[int]) -> None:
+        self._marker_list_selected_line = line
+        inner = self._marker_list_inner()
+        if inner is None:
+            return
+        try:
+            inner.tag_remove("marker_sel", "1.0", "end")
+        except tk.TclError:
+            return
+        if line is None or line < 1:
+            return
+        try:
+            inner.tag_add("marker_sel", f"{line}.0", f"{line}.end")
+        except tk.TclError:
+            pass
+
+    def _marker_list_line_for_option(self, option: str) -> Optional[int]:
+        opt = (option or "").strip()
+        if not opt:
+            return None
+        for ln, o in (self.marker_line_to_option or {}).items():
+            if o == opt:
+                return int(ln)
+        return None
 
     def _restyle_status_labels(self) -> None:
         p = self._pal
         mapping = (
             ("scene_count_label", "text"),
+            ("scene_search_enter_hint", "muted"),
+            ("scene_id_row_hint", "muted"),
+            ("scene_empty_hint", "muted"),
+            ("scene_loaded_badge", "cyan"),
             ("scene_meta_label", "muted"),
+            ("tags_scene_context_label", "text"),
+            ("markers_scene_context_label", "text"),
+            ("tags_no_scene_hint", "muted"),
+            ("markers_no_scene_hint", "muted"),
+            ("markers_dirty_badge", "gold"),
+            ("tags_esc_hint", "muted"),
+            ("tags_unknown_hint", "muted"),
+            ("tags_global_scope_hint", "muted"),
+            ("tags_dirty_badge", "gold"),
             ("tags_status", "muted"),
             ("marker_status", "muted"),
             ("xfer_duration_label", "muted"),
             ("batch_status", "muted"),
             ("batch_results_label", "text"),
+            ("batch_empty_hint", "muted"),
+            ("batch_keyword_enter_hint", "muted"),
+            ("batch_results_double_hint", "muted"),
+            ("batch_scope_shared_hint", "muted"),
         )
         for name, key in mapping:
             w = getattr(self, name, None)
@@ -1748,6 +2069,7 @@ class App(ctk.CTk):
             self.top_alert_label.configure(text_color=p["stop"])
 
     def _set_nav(self, key: str) -> None:
+        prev_nav = getattr(self, "_active_nav", None)
         self._active_nav = key
         for k, fr in self._pages.items():
             if k == key:
@@ -1755,86 +2077,257 @@ class App(ctk.CTk):
             else:
                 fr.grid_remove()
         self._refresh_nav_buttons_palette()
+        if key == "tags":
+            self._refresh_tags_scene_context_ui()
+            if (
+                getattr(self, "config_tags_autoload", True)
+                and self.current_scene
+                and not self._is_tags_dirty()
+                and hasattr(self, "tags_text")
+                and (prev_nav is None or prev_nav != "tags")
+            ):
+                self.load_tags_from_scene(skip_dirty_check=True)
+        if key == "markers":
+            self._refresh_markers_scene_context_ui()
+            if (
+                getattr(self, "config_markers_autoload", True)
+                and self.current_scene
+                and not self._is_markers_dirty()
+                and hasattr(self, "marker_list_text")
+                and (prev_nav is None or prev_nav != "markers")
+            ):
+                self.load_markers_from_scene(skip_dirty_check=True)
 
     def _build_page_scenes(self, tab: ctk.CTkFrame) -> None:
-        tab.grid_columnconfigure(0, weight=1)
-        tab.grid_rowconfigure(2, weight=1)
-
-        search_bar = ctk.CTkFrame(tab, fg_color="transparent")
-        search_bar.grid(row=0, column=0, sticky="ew", padx=8, pady=8)
-        search_bar.grid_columnconfigure(1, weight=1)
-
-        self.scene_search_entry = ctk.CTkEntry(search_bar, placeholder_text=self.tr("search_scene_ph"))
-        self.scene_search_entry.grid(row=0, column=1, sticky="ew", padx=8, pady=6)
-        self._style_entry(self.scene_search_entry)
-        self._mk_btn(search_bar, "primary", text=self.tr("search"), command=self.search_scenes).grid(row=0, column=2, padx=8, pady=6)
-        self._mk_btn(search_bar, "ghost", text=self.tr("reload"), command=self.reload_current_scene).grid(
-            row=0, column=3, padx=8, pady=6
-        )
-        self.scene_id_entry = ctk.CTkEntry(search_bar, placeholder_text=self.tr("scene_id_ph"))
-        self.scene_id_entry.grid(row=1, column=1, sticky="ew", padx=8, pady=(0, 6))
-        self._style_entry(self.scene_id_entry)
-        self._mk_btn(search_bar, "primary_emphasis", text=self.tr("load"), command=self.load_scene_by_id).grid(
-            row=1, column=2, padx=8, pady=(0, 6)
-        )
-        self._mk_btn(search_bar, "ghost", text=self.tr("open_in_stash"), command=self.open_scene_in_stash).grid(
-            row=1, column=3, padx=8, pady=(0, 6)
-        )
-        self._mk_btn(search_bar, "ghost", text=self.tr("load_clipboard"), command=self.load_scene_from_clipboard).grid(
-            row=1, column=4, padx=8, pady=(0, 6)
-        )
-
         p = self._pal
-        self.scene_count_label = ctk.CTkLabel(
-            tab, text=f"0 {self.tr('scene_count')}", font=FONT_UI, text_color=p["text"], fg_color="transparent"
-        )
-        self.scene_count_label.grid(row=1, column=0, sticky="w", padx=10)
+        tab.grid_columnconfigure(0, weight=1)
+        tab.grid_rowconfigure(1, weight=1)
 
-        self.scene_list_text = ctk.CTkTextbox(tab)
-        self.scene_list_text.grid(row=2, column=0, sticky="nsew", padx=8, pady=8)
-        self.scene_list_text.configure(state="disabled")
+        self.scenes_search_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
+        )
+        self.scenes_search_card.grid(row=0, column=0, sticky="ew", padx=10, pady=(8, 6))
+        self.scenes_search_card.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(
+            self.scenes_search_card,
+            text=self.tr("scenes_section_search"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        ).grid(row=0, column=0, columnspan=5, sticky="w", padx=10, pady=(8, 4))
+
+        self.scene_search_entry = ctk.CTkEntry(self.scenes_search_card, placeholder_text=self.tr("search_scene_ph"))
+        self.scene_search_entry.grid(row=1, column=1, sticky="ew", padx=8, pady=6)
+        self._style_entry(self.scene_search_entry)
+        self._mk_btn(self.scenes_search_card, "primary", text=self.tr("search"), command=self.search_scenes).grid(
+            row=1, column=2, padx=8, pady=6
+        )
+        self._mk_btn(self.scenes_search_card, "ghost", text=self.tr("reload"), command=self.reload_current_scene).grid(
+            row=1, column=3, padx=8, pady=6
+        )
+        self.scene_search_enter_hint = ctk.CTkLabel(
+            self.scenes_search_card,
+            text=self.tr("scene_search_enter_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+        )
+        self.scene_search_enter_hint.grid(row=2, column=0, columnspan=5, sticky="w", padx=10, pady=(0, 4))
+
+        self.scene_id_entry = ctk.CTkEntry(self.scenes_search_card, placeholder_text=self.tr("scene_id_ph"))
+        self.scene_id_entry.grid(row=3, column=1, sticky="ew", padx=8, pady=(0, 6))
+        self._style_entry(self.scene_id_entry)
+        self.scene_id_entry.bind("<KeyRelease>", lambda _e: self._refresh_scene_loaded_indicator())
+        self._mk_btn(self.scenes_search_card, "primary_emphasis", text=self.tr("load"), command=self.load_scene_by_id).grid(
+            row=3, column=2, padx=8, pady=(0, 6)
+        )
+        self._mk_btn(self.scenes_search_card, "ghost", text=self.tr("open_in_stash"), command=self.open_scene_in_stash).grid(
+            row=3, column=3, padx=8, pady=(0, 6)
+        )
+        self._mk_btn(self.scenes_search_card, "ghost", text=self.tr("load_clipboard"), command=self.load_scene_from_clipboard).grid(
+            row=3, column=4, padx=8, pady=(0, 6)
+        )
+        self._mk_btn(
+            self.scenes_search_card,
+            "ghost_player",
+            text=self.tr("marker_player_btn"),
+            command=self.open_marker_preview_player,
+        ).grid(row=3, column=5, padx=(4, 8), pady=(0, 6))
+        self.scene_id_row_hint = ctk.CTkLabel(
+            self.scenes_search_card,
+            text=self.tr("scene_id_row_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=780,
+        )
+        self.scene_id_row_hint.grid(row=4, column=0, columnspan=5, sticky="ew", padx=10, pady=(0, 8))
+
+        self.scenes_results_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
+        )
+        self.scenes_results_card.grid(row=1, column=0, sticky="nsew", padx=10, pady=6)
+        self.scenes_results_card.grid_columnconfigure(0, weight=1)
+        self.scenes_results_card.grid_rowconfigure(3, weight=1)
+        ctk.CTkLabel(
+            self.scenes_results_card,
+            text=self.tr("scenes_section_results"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 4))
+
+        count_row = ctk.CTkFrame(self.scenes_results_card, fg_color="transparent")
+        count_row.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 4))
+        count_row.grid_columnconfigure(1, weight=1)
+        self.scene_count_label = ctk.CTkLabel(
+            count_row, text=f"0 {self.tr('scene_count')}", font=FONT_UI, text_color=p["text"], fg_color="transparent"
+        )
+        self.scene_count_label.grid(row=0, column=0, sticky="w", padx=2)
+        self.scene_empty_hint = ctk.CTkLabel(
+            count_row,
+            text="",
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+        )
+        self.scene_empty_hint.grid(row=0, column=1, sticky="w", padx=12)
+
+        self.scene_list_text = ctk.CTkTextbox(self.scenes_results_card)
+        self.scene_list_text.grid(row=3, column=0, sticky="nsew", padx=8, pady=(0, 8))
+        self.scene_list_text.configure(state="normal")
         self._style_textbox(self.scene_list_text)
-        self.scene_list_text.bind("<ButtonRelease-1>", self.on_scene_list_click)
+        self.scene_search_entry.bind("<Return>", self._on_scene_search_return)
         self.after(0, self._wire_scene_match_list)
 
-        self.scene_meta_label = ctk.CTkLabel(
-            tab, text=self.tr("no_scene_loaded"), font=FONT_UI, text_color=p["muted"], fg_color="transparent"
+        self.scenes_loaded_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
         )
-        self.scene_meta_label.grid(row=3, column=0, sticky="w", padx=10, pady=(0, 8))
+        self.scenes_loaded_card.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 8))
+        self.scenes_loaded_card.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(
+            self.scenes_loaded_card,
+            text=self.tr("scenes_section_loaded"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        ).grid(row=0, column=0, columnspan=2, sticky="w", padx=10, pady=(8, 4))
+
+        loaded_row = ctk.CTkFrame(self.scenes_loaded_card, fg_color="transparent")
+        loaded_row.grid(row=1, column=0, columnspan=2, sticky="ew", padx=8, pady=(0, 8))
+        loaded_row.grid_columnconfigure(1, weight=1)
+        self.scene_loaded_badge = ctk.CTkLabel(
+            loaded_row,
+            text=self.tr("scene_loaded_badge"),
+            font=FONT_UI_SM,
+            text_color=p["cyan"],
+            fg_color="transparent",
+        )
+        self.scene_loaded_badge.grid(row=0, column=0, sticky="w", padx=(0, 8))
+        self.scene_loaded_badge.grid_remove()
+
+        self.scene_meta_label = ctk.CTkLabel(
+            loaded_row,
+            text=self.tr("no_scene_loaded"),
+            font=FONT_UI,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=920,
+        )
+        self.scene_meta_label.grid(row=0, column=1, sticky="ew")
+        self._refresh_scene_loaded_indicator()
 
     def _build_page_tags(self, tab: ctk.CTkFrame) -> None:
         p = self._pal
         tab.grid_columnconfigure(0, weight=1)
-        tab.grid_rowconfigure(2, weight=1)
+        tab.grid_rowconfigure(0, weight=1)
 
-        top = ctk.CTkFrame(tab, fg_color="transparent")
-        top.grid(row=0, column=0, sticky="ew", padx=8, pady=8)
-        top.grid_columnconfigure(1, weight=1)
+        self.tags_scene_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
+        )
+        self.tags_scene_card.grid(row=0, column=0, sticky="nsew", padx=10, pady=(8, 6))
+        self.tags_scene_card.grid_columnconfigure(0, weight=1)
+        self.tags_scene_card.grid_rowconfigure(4, weight=1)
 
         ctk.CTkLabel(
-            top,
-            text=self.tr("tags_loaded_scene"),
+            self.tags_scene_card,
+            text=self.tr("tags_section_scene"),
             font=FONT_SECTION,
             text_color=p["text"],
             fg_color="transparent",
-        ).grid(row=0, column=0, sticky="w", padx=8, pady=6)
-        self._mk_btn(top, "primary", text=self.tr("load_from_scene"), command=self.load_tags_from_scene).grid(
-            row=0, column=1, sticky="e", padx=8, pady=6
+        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 4))
+
+        self.tags_scene_context_label = ctk.CTkLabel(
+            self.tags_scene_card,
+            text="",
+            font=FONT_UI,
+            text_color=p["text"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=920,
         )
+        self.tags_scene_context_label.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 2))
 
-        self.tags_text = ctk.CTkTextbox(tab)
-        self.tags_text.grid(row=2, column=0, sticky="nsew", padx=8, pady=8)
+        self.tags_no_scene_hint = ctk.CTkLabel(
+            self.tags_scene_card,
+            text=self.tr("tags_no_scene_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=920,
+        )
+        self.tags_no_scene_hint.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 6))
+
+        toolbar = ctk.CTkFrame(self.tags_scene_card, fg_color="transparent")
+        toolbar.grid(row=3, column=0, sticky="ew", padx=8, pady=(0, 6))
+        toolbar.grid_columnconfigure(3, weight=1)
+        self._mk_btn(
+            toolbar,
+            "primary_emphasis",
+            text=self.tr("tags_load_scene_btn"),
+            command=self.load_scene_by_id,
+            width=120,
+        ).grid(row=0, column=0, padx=(0, 8), pady=4, sticky="w")
+        self._mk_btn(toolbar, "ghost", text=self.tr("load_from_scene"), command=self.load_tags_from_scene, width=150).grid(
+            row=0, column=1, padx=(0, 8), pady=4, sticky="w"
+        )
+        self.tags_autoload_checkbox = ctk.CTkCheckBox(
+            toolbar,
+            text=self.tr("tags_autoload_label"),
+            variable=self.tags_autoload_var,
+            command=self._on_tags_autoload_toggle,
+            font=FONT_UI_SM,
+        )
+        self.tags_autoload_checkbox.grid(row=0, column=2, padx=8, pady=4, sticky="w")
+        self._style_scope_checkbox(self.tags_autoload_checkbox)
+
+        self.tags_dirty_badge = ctk.CTkLabel(
+            toolbar,
+            text=self.tr("tags_dirty_badge"),
+            font=FONT_UI_SM,
+            text_color=p["gold"],
+            fg_color="transparent",
+        )
+        self.tags_dirty_badge.grid(row=0, column=3, padx=12, pady=4, sticky="e")
+        self.tags_dirty_badge.grid_remove()
+
+        self.tags_text = ctk.CTkTextbox(self.tags_scene_card)
+        self.tags_text.grid(row=4, column=0, sticky="nsew", padx=8, pady=(0, 8))
         self._style_textbox(self.tags_text)
-        self.tags_text.bind("<ButtonRelease-1>", self.on_tags_text_click)
 
-        scene_tag_tools = ctk.CTkFrame(tab, fg_color="transparent")
-        scene_tag_tools.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 8))
+        scene_tag_tools = ctk.CTkFrame(self.tags_scene_card, fg_color="transparent")
+        scene_tag_tools.grid(row=5, column=0, sticky="ew", padx=8, pady=(0, 4))
         scene_tag_tools.grid_columnconfigure(1, weight=1)
         self.scene_tag_add_combo = ctk.CTkComboBox(scene_tag_tools, values=[""])
         self.scene_tag_add_combo.grid(row=0, column=1, sticky="ew", padx=8, pady=6)
         self.scene_tag_add_combo.set(self.tr("tag_add_to_scene"))
         self._style_combo(self.scene_tag_add_combo)
-        self._mk_btn(scene_tag_tools, "primary_emphasis", text=self.tr("add_to_scene"), command=self.add_scene_tag_to_editor).grid(
+        self.scene_tag_add_combo.bind("<Return>", self._on_scene_tag_add_combo_return)
+        self._mk_btn(scene_tag_tools, "ghost", text=self.tr("add_to_scene"), command=self.add_scene_tag_to_editor).grid(
             row=0, column=2, padx=8, pady=6
         )
 
@@ -1858,14 +2351,60 @@ class App(ctk.CTk):
             command=self.save_scene_tags,
         ).grid(row=2, column=0, columnspan=4, sticky="ew", padx=8, pady=(4, 6))
 
-        manage = ctk.CTkFrame(tab, fg_color="transparent")
-        manage.grid(row=3, column=0, sticky="ew", padx=8, pady=(0, 8))
+        self.tags_esc_hint = ctk.CTkLabel(
+            self.tags_scene_card,
+            text=self.tr("tags_esc_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=920,
+        )
+        self.tags_esc_hint.grid(row=6, column=0, sticky="ew", padx=10, pady=(0, 2))
+        self.tags_unknown_hint = ctk.CTkLabel(
+            self.tags_scene_card,
+            text=self.tr("tags_unknown_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=920,
+        )
+        self.tags_unknown_hint.grid(row=7, column=0, sticky="ew", padx=10, pady=(0, 8))
+
+        self.tags_global_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
+        )
+        self.tags_global_card.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 6))
+        self.tags_global_card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            self.tags_global_card,
+            text=self.tr("tags_section_global"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 4))
+        self.tags_global_scope_hint = ctk.CTkLabel(
+            self.tags_global_card,
+            text=self.tr("tags_global_scope_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=920,
+        )
+        self.tags_global_scope_hint.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 6))
+
+        manage = ctk.CTkFrame(self.tags_global_card, fg_color="transparent")
+        manage.grid(row=2, column=0, sticky="ew", padx=8, pady=(0, 8))
         manage.grid_columnconfigure(1, weight=1)
         manage.grid_columnconfigure(3, weight=1)
 
         self.new_global_tag_entry = ctk.CTkEntry(manage, placeholder_text=self.tr("new_global_tag_ph"))
         self.new_global_tag_entry.grid(row=0, column=1, sticky="ew", padx=8, pady=6)
         self._style_entry(self.new_global_tag_entry)
+        self.new_global_tag_entry.bind("<Return>", self._on_new_global_tag_return)
         self._mk_btn(manage, "success", text=self.tr("add_tag"), command=self.create_global_tag).grid(row=0, column=2, padx=8, pady=6)
 
         self.delete_global_tag_combo = ctk.CTkComboBox(manage, values=[""])
@@ -1875,21 +2414,55 @@ class App(ctk.CTk):
         self._mk_btn(manage, "danger_soft", text=self.tr("delete_tag"), command=self.delete_global_tag).grid(
             row=1, column=2, padx=8, pady=6
         )
+
+        replace_block = ctk.CTkFrame(manage, fg_color="transparent")
+        replace_block.grid(row=2, column=0, columnspan=4, sticky="ew", pady=(6, 4))
+        replace_block.grid_columnconfigure(0, weight=1)
+        replace_block.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(
+            replace_block,
+            text=self.tr("replace_tag_section"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=880,
+        ).grid(row=0, column=0, columnspan=3, sticky="ew", padx=8, pady=(0, 4))
+        self.replace_tag_old_combo = ctk.CTkComboBox(replace_block, values=[""])
+        self.replace_tag_old_combo.grid(row=1, column=0, sticky="ew", padx=8, pady=4)
+        self.replace_tag_old_combo.set(self.tr("replace_tag_old_ph"))
+        self._style_combo(self.replace_tag_old_combo)
+        self.replace_tag_new_combo = ctk.CTkComboBox(replace_block, values=[""])
+        self.replace_tag_new_combo.grid(row=1, column=1, sticky="ew", padx=8, pady=4)
+        self.replace_tag_new_combo.set(self.tr("replace_tag_new_ph"))
+        self._style_combo(self.replace_tag_new_combo)
+        self._mk_btn(
+            replace_block,
+            "primary",
+            text=self.tr("replace_tag_global_btn"),
+            command=self.replace_global_tag_on_all_scenes,
+            width=168,
+        ).grid(row=1, column=2, padx=8, pady=4, sticky="e")
+
         ctk.CTkLabel(
             manage,
             text=self.tr("note_tag_marker"),
             font=FONT_HINT,
             text_color=p["muted"],
             fg_color="transparent",
-        ).grid(row=2, column=0, columnspan=4, sticky="w", padx=8, pady=(0, 6))
+        ).grid(row=3, column=0, columnspan=4, sticky="w", padx=8, pady=(0, 6))
 
         self.tags_status = ctk.CTkLabel(
             tab, text=self.tr("no_scene_loaded"), font=FONT_UI, text_color=p["muted"], fg_color="transparent"
         )
-        self.tags_status.grid(row=4, column=0, sticky="w", padx=10, pady=(0, 8))
+        self.tags_status.grid(row=2, column=0, sticky="w", padx=10, pady=(0, 8))
+        self.after(0, self._wire_tags_editor)
+        self.after(0, self._refresh_tags_scene_context_ui)
+        self.after(0, self._refresh_tags_dirty_ui)
 
     def _build_page_markers(self, tab: ctk.CTkFrame) -> None:
         p = self._pal
+        self._markers_dirty_wired = False
         tab.grid_columnconfigure(0, weight=1)
         tab.grid_columnconfigure(1, weight=1)
         tab.grid_rowconfigure(0, weight=1)
@@ -1897,19 +2470,63 @@ class App(ctk.CTk):
         left = ctk.CTkFrame(tab, fg_color="transparent")
         left.grid(row=0, column=0, rowspan=1, sticky="nsew", padx=8, pady=8)
         left.grid_columnconfigure(0, weight=1)
-        left.grid_rowconfigure(1, weight=1)
+        left.grid_rowconfigure(3, weight=1)
+
+        self.markers_scene_context_label = ctk.CTkLabel(
+            left,
+            text="",
+            font=FONT_UI,
+            text_color=p["text"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=520,
+        )
+        self.markers_scene_context_label.grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 2))
+
+        self.markers_no_scene_hint = ctk.CTkLabel(
+            left,
+            text=self.tr("markers_no_scene_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=520,
+        )
+        self.markers_no_scene_hint.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 4))
 
         marker_top_btns = ctk.CTkFrame(left, fg_color="transparent")
-        marker_top_btns.grid(row=0, column=0, sticky="ew", padx=8, pady=8)
+        marker_top_btns.grid(row=2, column=0, sticky="ew", padx=8, pady=4)
         marker_top_btns.grid_columnconfigure((0, 1), weight=1)
         self._mk_btn(marker_top_btns, "primary", text=self.tr("load_markers_scene"), command=self.load_markers_from_scene).grid(
             row=0, column=0, sticky="ew", padx=(0, 4), pady=0
         )
-        self._mk_btn(marker_top_btns, "ghost", text=self.tr("marker_player_btn"), command=self.open_marker_preview_player).grid(
+        self._mk_btn(marker_top_btns, "ghost_player", text=self.tr("marker_player_btn"), command=self.open_marker_preview_player).grid(
             row=0, column=1, sticky="ew", padx=(4, 0), pady=0
         )
+        markers_tool_row = ctk.CTkFrame(marker_top_btns, fg_color="transparent")
+        markers_tool_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        markers_tool_row.grid_columnconfigure(0, weight=1)
+        self.markers_autoload_checkbox = ctk.CTkCheckBox(
+            markers_tool_row,
+            text=self.tr("markers_autoload_label"),
+            variable=self.markers_autoload_var,
+            command=self._on_markers_autoload_toggle,
+            font=FONT_UI_SM,
+        )
+        self.markers_autoload_checkbox.grid(row=0, column=0, sticky="w", padx=0, pady=0)
+        self._style_scope_checkbox(self.markers_autoload_checkbox)
+        self.markers_dirty_badge = ctk.CTkLabel(
+            markers_tool_row,
+            text=self.tr("markers_dirty_badge"),
+            font=FONT_UI_SM,
+            text_color=p["gold"],
+            fg_color="transparent",
+        )
+        self.markers_dirty_badge.grid(row=0, column=1, sticky="e", padx=(8, 0), pady=0)
+        self.markers_dirty_badge.grid_remove()
+
         self.marker_list_text = ctk.CTkTextbox(left)
-        self.marker_list_text.grid(row=1, column=0, sticky="nsew", padx=8, pady=(0, 8))
+        self.marker_list_text.grid(row=3, column=0, sticky="nsew", padx=8, pady=(0, 8))
         self.marker_list_text.configure(state="disabled")
         self._style_textbox(self.marker_list_text)
         self.marker_list_text.bind("<ButtonRelease-1>", self.on_marker_list_click)
@@ -1918,10 +2535,18 @@ class App(ctk.CTk):
         right.grid(row=0, column=1, rowspan=1, sticky="nsew", padx=8, pady=8)
         right.grid_columnconfigure(1, weight=1)
 
-        self.marker_selector = ctk.CTkComboBox(right, values=[], command=self.on_select_marker)
+        self.marker_selector = ctk.CTkComboBox(right, values=[], command=self.on_select_marker, state="readonly")
         self.marker_selector.grid(row=0, column=1, sticky="ew", padx=8, pady=6)
         self.marker_selector.set(self.tr("select_marker"))
         self._style_combo(self.marker_selector)
+        self._mk_btn(
+            right,
+            "ghost",
+            text=self.tr("marker_clear_pick_btn"),
+            command=self.new_marker_form,
+            width=128,
+            height=BTN_HEIGHT_COMPACT,
+        ).grid(row=0, column=2, padx=(0, 0), pady=6, sticky="e")
 
         self.marker_title_entry = ctk.CTkEntry(right, placeholder_text=self.tr("title_ph"))
         self.marker_title_entry.grid(row=1, column=1, sticky="ew", padx=8, pady=6)
@@ -1952,8 +2577,21 @@ class App(ctk.CTk):
             row=0, column=2, sticky="ew", padx=4, pady=4
         )
 
-        xfer = ctk.CTkFrame(right, fg_color="transparent")
-        xfer.grid(row=6, column=0, columnspan=2, sticky="ew", padx=8, pady=(2, 6))
+        xfer_outer = ctk.CTkFrame(right, fg_color="transparent")
+        xfer_outer.grid(row=6, column=0, columnspan=2, sticky="ew", padx=8, pady=(2, 6))
+        xfer_outer.grid_columnconfigure(0, weight=1)
+        self._marker_xfer_section_expanded = False
+        self.marker_xfer_section_toggle = self._mk_btn(
+            xfer_outer,
+            "ghost",
+            text=self.tr("marker_xfer_toggle_expand"),
+            command=self._toggle_marker_xfer_section,
+            height=BTN_HEIGHT_COMPACT,
+        )
+        self.marker_xfer_section_toggle.grid(row=0, column=0, sticky="ew")
+
+        xfer = ctk.CTkFrame(xfer_outer, fg_color="transparent")
+        self.marker_xfer_body = xfer
         xfer.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(xfer, text=self.tr("marker_xfer_title"), font=FONT_HINT, text_color=p["muted"]).grid(
             row=0, column=0, sticky="w", pady=(0, 2)
@@ -1962,64 +2600,14 @@ class App(ctk.CTk):
         self.xfer_src_entry.grid(row=1, column=0, sticky="ew", pady=(0, 2))
         self._style_entry(self.xfer_src_entry)
 
-        xfer_quick_ed = ctk.CTkFrame(xfer, fg_color="transparent")
-        xfer_quick_ed.grid(row=2, column=0, sticky="ew", pady=(0, 2))
-        ctk.CTkLabel(
-            xfer_quick_ed,
-            text=self.tr("marker_xfer_quick_editor"),
-            font=FONT_HINT,
-            text_color=p["muted"],
-        ).pack(side="left", padx=(0, 6))
-        xfer_quick_ed_btns = ctk.CTkFrame(xfer_quick_ed, fg_color="transparent")
-        xfer_quick_ed_btns.pack(side="left")
-        self._mk_btn(
-            xfer_quick_ed_btns,
-            "ghost",
-            text=self.tr("marker_xfer_to_src"),
-            command=lambda: self._xfer_fill_from_editor(True),
-            width=100,
-        ).pack(side="left", padx=2)
-        self._mk_btn(
-            xfer_quick_ed_btns,
-            "ghost",
-            text=self.tr("marker_xfer_to_dst"),
-            command=lambda: self._xfer_fill_from_editor(False),
-            width=100,
-        ).pack(side="left", padx=2)
-
-        xfer_quick_clip = ctk.CTkFrame(xfer, fg_color="transparent")
-        xfer_quick_clip.grid(row=3, column=0, sticky="ew", pady=(0, 4))
-        ctk.CTkLabel(
-            xfer_quick_clip,
-            text=self.tr("marker_xfer_quick_clip"),
-            font=FONT_HINT,
-            text_color=p["muted"],
-        ).pack(side="left", padx=(0, 6))
-        xfer_quick_clip_btns = ctk.CTkFrame(xfer_quick_clip, fg_color="transparent")
-        xfer_quick_clip_btns.pack(side="left")
-        self._mk_btn(
-            xfer_quick_clip_btns,
-            "ghost",
-            text=self.tr("marker_xfer_to_src"),
-            command=lambda: self._xfer_fill_from_clipboard(True),
-            width=100,
-        ).pack(side="left", padx=2)
-        self._mk_btn(
-            xfer_quick_clip_btns,
-            "ghost",
-            text=self.tr("marker_xfer_to_dst"),
-            command=lambda: self._xfer_fill_from_clipboard(False),
-            width=100,
-        ).pack(side="left", padx=2)
-
         mid = ctk.CTkFrame(xfer, fg_color="transparent")
-        mid.grid(row=4, column=0, pady=2)
+        mid.grid(row=2, column=0, pady=2)
         self._mk_btn(mid, "ghost", text=self.tr("marker_xfer_swap"), command=self._xfer_swap_fields, width=100).pack(
             side="left", padx=(0, 8)
         )
         self._mk_btn(mid, "primary", text=self.tr("marker_xfer_btn"), command=self.transfer_markers_url_to_url).pack(side="left")
         self.xfer_dst_entry = ctk.CTkEntry(xfer, placeholder_text=self.tr("marker_xfer_dst_ph"))
-        self.xfer_dst_entry.grid(row=5, column=0, sticky="ew", pady=(4, 4))
+        self.xfer_dst_entry.grid(row=3, column=0, sticky="ew", pady=(4, 4))
         self._style_entry(self.xfer_dst_entry)
 
         self.xfer_duration_label = ctk.CTkLabel(
@@ -2030,7 +2618,7 @@ class App(ctk.CTk):
             wraplength=480,
             justify="left",
         )
-        self.xfer_duration_label.grid(row=6, column=0, sticky="w", pady=(0, 2))
+        self.xfer_duration_label.grid(row=4, column=0, sticky="w", pady=(0, 2))
         self.xfer_src_entry.bind("<KeyRelease>", lambda _e: self._xfer_schedule_duration_refresh())
         self.xfer_src_entry.bind("<FocusOut>", lambda _e: self._xfer_schedule_duration_refresh())
         self.xfer_dst_entry.bind("<KeyRelease>", lambda _e: self._xfer_schedule_duration_refresh())
@@ -2040,70 +2628,87 @@ class App(ctk.CTk):
             right, text=self.tr("no_scene_loaded"), font=FONT_UI, text_color=p["muted"], fg_color="transparent"
         )
         self.marker_status.grid(row=7, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
+        self.after(0, self._init_markers_tab_after_build)
 
     def _build_page_batch(self, tab: ctk.CTkFrame) -> None:
         p = self._pal
         tab.grid_columnconfigure(0, weight=1)
-        tab.grid_rowconfigure(2, weight=1)
+        tab.grid_rowconfigure(3, weight=1)
 
-        remove_frame = ctk.CTkFrame(tab, fg_color="transparent")
-        remove_frame.grid(row=0, column=0, sticky="ew", padx=8, pady=8)
-        remove_frame.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(
-            remove_frame,
-            text=self.tr("remove_tag_all_scenes"),
-            font=FONT_SECTION,
-            text_color=p["text"],
-            fg_color="transparent",
-        ).grid(row=0, column=0, columnspan=4, sticky="w", padx=8, pady=(6, 2))
-        self.batch_remove_tag_entry = ctk.CTkEntry(remove_frame, placeholder_text=self.tr("tag_name_freetext"))
-        self.batch_remove_tag_entry.grid(row=2, column=0, sticky="ew", padx=8, pady=(0, 6))
-        self._style_entry(self.batch_remove_tag_entry)
-        remove_select_row = ctk.CTkFrame(remove_frame, fg_color="transparent")
-        remove_select_row.grid(row=2, column=1, columnspan=2, sticky="w", padx=8, pady=(0, 6))
-        self.batch_remove_tag_combo = ctk.CTkComboBox(remove_select_row, values=[""], width=BATCH_TAG_COMBO_W)
-        self.batch_remove_tag_combo.grid(row=0, column=0, sticky="w")
-        self.batch_remove_tag_combo.set(self.tr("select_tag_remove"))
-        self._style_combo(self.batch_remove_tag_combo)
-        self._mk_btn(
-            remove_select_row,
-            "danger_soft",
-            text=self.tr("remove_tag_all_btn"),
-            command=self.batch_remove_tag_all_scenes,
-            width=BATCH_MATCH_BTN_W,
-        ).grid(row=0, column=1, padx=(4, 0), sticky="w")
-
-        add_frame = ctk.CTkFrame(tab, fg_color="transparent")
-        add_frame.grid(row=1, column=0, sticky="ew", padx=8, pady=8)
-        add_frame.grid_columnconfigure(1, weight=1)
-        ctk.CTkLabel(
-            add_frame,
-            text=self.tr("add_tag_filename"),
-            font=FONT_SECTION,
-            text_color=p["text"],
-            fg_color="transparent",
-        ).grid(row=0, column=0, columnspan=4, sticky="w", padx=8, pady=(6, 2))
-        self.batch_filename_keyword_entry = ctk.CTkEntry(
-            add_frame, placeholder_text=self.tr("search_terms_ph"), height=BTN_HEIGHT_COMPACT
+        self.batch_search_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
         )
-        self.batch_filename_keyword_entry.grid(row=1, column=1, sticky="ew", padx=8, pady=6)
+        self.batch_search_card.grid(row=0, column=0, sticky="ew", padx=10, pady=(8, 6))
+        self.batch_search_card.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(
+            self.batch_search_card,
+            text=self.tr("batch_section_search"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        ).grid(row=0, column=0, columnspan=4, sticky="w", padx=10, pady=(8, 4))
+        ctk.CTkLabel(
+            self.batch_search_card,
+            text=self.tr("add_tag_filename"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            wraplength=900,
+            justify="left",
+        ).grid(row=1, column=0, columnspan=4, sticky="ew", padx=10, pady=(0, 4))
+
+        self.batch_filename_keyword_entry = ctk.CTkEntry(
+            self.batch_search_card, placeholder_text=self.tr("search_terms_ph"), height=BTN_HEIGHT_COMPACT
+        )
+        self.batch_filename_keyword_entry.grid(row=2, column=1, sticky="ew", padx=8, pady=6)
         self._style_entry(self.batch_filename_keyword_entry)
+        self.batch_filename_keyword_entry.bind("<Return>", self._on_batch_keyword_return)
         self._mk_btn(
-            add_frame,
+            self.batch_search_card,
             "ghost",
             text=self.tr("search_matches"),
             command=self.batch_search_scenes_by_keyword,
             width=BATCH_MATCH_BTN_W,
-        ).grid(row=1, column=2, padx=8, pady=6, sticky="ew")
-        self.batch_add_tag_entry = ctk.CTkEntry(add_frame, placeholder_text=self.tr("tag_name_freetext"))
-        self.batch_add_tag_entry.grid(row=2, column=0, sticky="ew", padx=8, pady=6)
+        ).grid(row=2, column=2, padx=8, pady=6, sticky="ew")
+        self.batch_keyword_enter_hint = ctk.CTkLabel(
+            self.batch_search_card,
+            text=self.tr("batch_keyword_enter_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+        )
+        self.batch_keyword_enter_hint.grid(row=3, column=0, columnspan=4, sticky="w", padx=10, pady=(0, 4))
+
+        self.batch_add_tag_entry = ctk.CTkEntry(self.batch_search_card, placeholder_text=self.tr("tag_name_freetext"))
+        self.batch_add_tag_entry.grid(row=4, column=0, sticky="ew", padx=8, pady=6)
         self._style_entry(self.batch_add_tag_entry)
-        self.batch_add_tag_combo = ctk.CTkComboBox(add_frame, values=[""], width=BATCH_TAG_COMBO_W)
-        self.batch_add_tag_combo.grid(row=2, column=1, sticky="w", padx=8, pady=6)
+        self.batch_add_tag_combo = ctk.CTkComboBox(self.batch_search_card, values=[""], width=BATCH_TAG_COMBO_W)
+        self.batch_add_tag_combo.grid(row=4, column=1, sticky="ew", padx=8, pady=6)
         self.batch_add_tag_combo.set(self.tr("select_tag_add"))
         self._style_combo(self.batch_add_tag_combo)
-        scope_row = ctk.CTkFrame(add_frame, fg_color="transparent")
-        scope_row.grid(row=2, column=2, sticky="w", padx=8, pady=6)
+        self._mk_btn(
+            self.batch_search_card,
+            "primary_emphasis",
+            text=self.tr("apply_tag_btn"),
+            command=self.batch_add_tag_by_filename,
+        ).grid(row=4, column=2, columnspan=2, padx=8, pady=6, sticky="ew")
+
+        self.batch_scope_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
+        )
+        self.batch_scope_card.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 6))
+        self.batch_scope_card.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(
+            self.batch_scope_card,
+            text=self.tr("batch_scope_section"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 4))
+        scope_row = ctk.CTkFrame(self.batch_scope_card, fg_color="transparent")
+        scope_row.grid(row=1, column=0, sticky="w", padx=10, pady=(0, 4))
         self.batch_scope_all_checkbox = ctk.CTkCheckBox(
             scope_row,
             text=self.tr("scope_all"),
@@ -2122,41 +2727,119 @@ class App(ctk.CTk):
         )
         self.batch_scope_selected_checkbox.grid(row=0, column=1, sticky="w")
         self._style_scope_checkbox(self.batch_scope_selected_checkbox)
-        self._mk_btn(
-            add_frame,
-            "primary_emphasis",
-            text=self.tr("apply_tag_btn"),
-            command=self.batch_add_tag_by_filename,
-        ).grid(row=2, column=3, padx=8, pady=6, sticky="ew")
+        self.batch_scope_shared_hint = ctk.CTkLabel(
+            self.batch_scope_card,
+            text=self.tr("batch_scope_shared_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=900,
+        )
+        self.batch_scope_shared_hint.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 8))
 
-        results = ctk.CTkFrame(tab, fg_color="transparent")
-        results.grid(row=2, column=0, sticky="nsew", padx=8, pady=8)
-        results.grid_columnconfigure(0, weight=1)
-        results.grid_rowconfigure(1, weight=1)
-        top_row = ctk.CTkFrame(results, fg_color="transparent")
-        top_row.grid(row=0, column=0, sticky="ew", padx=6, pady=6)
-        top_row.grid_columnconfigure(0, weight=1)
+        self.batch_remove_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
+        )
+        self.batch_remove_card.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 6))
+        self.batch_remove_card.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(
+            self.batch_remove_card,
+            text=self.tr("batch_section_remove"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        ).grid(row=0, column=0, columnspan=4, sticky="w", padx=10, pady=(8, 4))
+        ctk.CTkLabel(
+            self.batch_remove_card,
+            text=self.tr("remove_tag_all_scenes"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            wraplength=900,
+            justify="left",
+        ).grid(row=1, column=0, columnspan=4, sticky="ew", padx=10, pady=(0, 4))
+
+        self.batch_remove_tag_entry = ctk.CTkEntry(self.batch_remove_card, placeholder_text=self.tr("tag_name_freetext"))
+        self.batch_remove_tag_entry.grid(row=2, column=0, sticky="ew", padx=8, pady=(0, 8))
+        self._style_entry(self.batch_remove_tag_entry)
+        remove_select_row = ctk.CTkFrame(self.batch_remove_card, fg_color="transparent")
+        remove_select_row.grid(row=2, column=1, columnspan=3, sticky="ew", padx=8, pady=(0, 8))
+        remove_select_row.grid_columnconfigure(0, weight=1)
+        self.batch_remove_tag_combo = ctk.CTkComboBox(remove_select_row, values=[""], width=BATCH_TAG_COMBO_W)
+        self.batch_remove_tag_combo.grid(row=0, column=0, sticky="ew", padx=(0, 8))
+        self.batch_remove_tag_combo.set(self.tr("select_tag_remove"))
+        self._style_combo(self.batch_remove_tag_combo)
+        self._mk_btn(
+            remove_select_row,
+            "danger_soft",
+            text=self.tr("remove_tag_all_btn"),
+            command=self.batch_remove_tag_all_scenes,
+            width=BATCH_MATCH_BTN_W,
+        ).grid(row=0, column=1, sticky="e", padx=(0, 4))
+        self._mk_btn(
+            remove_select_row,
+            "ghost_player",
+            text=self.tr("marker_player_btn"),
+            command=self.open_marker_preview_player,
+        ).grid(row=0, column=2, sticky="e")
+
+        self.batch_results_card = ctk.CTkFrame(
+            tab, fg_color=p["panel_elev"], corner_radius=10, border_width=1, border_color=p["border"]
+        )
+        self.batch_results_card.grid(row=3, column=0, sticky="nsew", padx=10, pady=(0, 6))
+        self.batch_results_card.grid_columnconfigure(0, weight=1)
+        self.batch_results_card.grid_rowconfigure(3, weight=1)
+
+        ctk.CTkLabel(
+            self.batch_results_card,
+            text=self.tr("batch_section_results"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 2))
+        self.batch_results_double_hint = ctk.CTkLabel(
+            self.batch_results_card,
+            text=self.tr("batch_results_double_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+        )
+        self.batch_results_double_hint.grid(row=1, column=0, sticky="w", padx=10, pady=(0, 4))
+
+        top_row = ctk.CTkFrame(self.batch_results_card, fg_color="transparent")
+        top_row.grid(row=2, column=0, sticky="ew", padx=6, pady=4)
+        top_row.grid_columnconfigure(1, weight=1)
         self.batch_results_label = ctk.CTkLabel(
             top_row, text=f"{self.tr('matches')}: 0", font=FONT_UI, text_color=p["text"], fg_color="transparent"
         )
         self.batch_results_label.grid(row=0, column=0, sticky="w", padx=4)
-        self._mk_btn(top_row, "ghost", text=self.tr("select_all"), command=self.batch_select_all_matches, width=120).grid(
-            row=0, column=1, padx=4
+        self.batch_empty_hint = ctk.CTkLabel(
+            top_row,
+            text="",
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
         )
-        self._mk_btn(top_row, "ghost", text=self.tr("clear_selection"), command=self.batch_clear_all_matches, width=120).grid(
+        self.batch_empty_hint.grid(row=0, column=1, sticky="w", padx=12)
+        self._mk_btn(top_row, "ghost", text=self.tr("select_all"), command=self.batch_select_all_matches, width=120).grid(
             row=0, column=2, padx=4
         )
+        self._mk_btn(top_row, "ghost", text=self.tr("clear_selection"), command=self.batch_clear_all_matches, width=120).grid(
+            row=0, column=3, padx=4
+        )
 
-        # Plain CTkFrame (not CTkScrollableFrame): ScrollableFrame sizes from content and
-        # would not fill extra vertical space; the Listbox has its own scrollbar.
         self.batch_results_frame = ctk.CTkFrame(
-            results,
+            self.batch_results_card,
             fg_color=p["panel_elev"],
             corner_radius=8,
             border_width=1,
             border_color=p["border"],
         )
-        self.batch_results_frame.grid(row=1, column=0, sticky="nsew", padx=6, pady=(0, 6))
+        self.batch_results_frame.grid(row=3, column=0, sticky="nsew", padx=6, pady=(0, 8))
         self.batch_results_frame.grid_columnconfigure(0, weight=1)
         self.batch_results_frame.grid_rowconfigure(0, weight=1)
         self.batch_results_listbox = tk.Listbox(
@@ -2172,11 +2855,12 @@ class App(ctk.CTk):
         self.batch_results_scrollbar.grid(row=0, column=1, sticky="ns")
         self.batch_results_listbox.configure(yscrollcommand=self.batch_results_scrollbar.set)
         self.batch_results_listbox.bind("<Button-3>", self.on_batch_list_context_menu)
+        self.after(0, self._wire_batch_listbox)
 
         self.batch_status = ctk.CTkLabel(
             tab, text=self.tr("batch_ready"), font=FONT_UI, text_color=p["muted"], fg_color="transparent"
         )
-        self.batch_status.grid(row=3, column=0, sticky="w", padx=10, pady=(0, 8))
+        self.batch_status.grid(row=4, column=0, sticky="w", padx=10, pady=(0, 8))
 
     def _load_config(self) -> None:
         try:
@@ -2192,11 +2876,61 @@ class App(ctk.CTk):
         self.config_appearance = str(cfg.get("appearance", "dark")).lower()
         if self.config_appearance not in ("dark", "light", "system"):
             self.config_appearance = "dark"
+        self.config_last_scene_search = str(cfg.get("last_scene_search", ""))
+        self.config_tags_autoload = bool(cfg.get("tags_autoload_on_nav", True))
+        self.config_markers_autoload = bool(cfg.get("markers_autoload_on_nav", True))
+        self.config_last_batch_keyword = str(cfg.get("last_batch_keyword", ""))
+        if "batch_scope_selected_only" in cfg:
+            self.config_batch_scope_selected_only = bool(cfg["batch_scope_selected_only"])
+        else:
+            self.config_batch_scope_selected_only = True
+        _mp = cfg.get("marker_player")
+        self.config_marker_player: Dict[str, Any] = dict(_mp) if isinstance(_mp, dict) else {}
+
+    def _flush_marker_player_config(self) -> None:
+        """Merge ``config_marker_player`` into ``app_config.json`` (keeps other keys)."""
+        try:
+            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+        except Exception:
+            cfg = {}
+        mp = dict(cfg.get("marker_player") or {})
+        incoming = getattr(self, "config_marker_player", None)
+        if isinstance(incoming, dict):
+            mp.update(incoming)
+        cfg["marker_player"] = mp
+        try:
+            with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+                json.dump(cfg, f, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
 
     def _apply_config_to_widgets(self) -> None:
         self._endpoint_var.set(self.config_endpoint)
         self._api_key_var.set(self.config_api_key)
         self._update_language_buttons()
+        if getattr(self, "config_last_scene_search", "") and hasattr(self, "scene_search_entry"):
+            try:
+                self.scene_search_entry.delete(0, "end")
+                self.scene_search_entry.insert(0, self.config_last_scene_search)
+            except tk.TclError:
+                pass
+        if hasattr(self, "tags_autoload_var"):
+            try:
+                self.tags_autoload_var.set(bool(getattr(self, "config_tags_autoload", True)))
+            except tk.TclError:
+                pass
+        if hasattr(self, "markers_autoload_var"):
+            try:
+                self.markers_autoload_var.set(bool(getattr(self, "config_markers_autoload", True)))
+            except tk.TclError:
+                pass
+        if getattr(self, "config_last_batch_keyword", "") and hasattr(self, "batch_filename_keyword_entry"):
+            try:
+                self.batch_filename_keyword_entry.delete(0, "end")
+                self.batch_filename_keyword_entry.insert(0, self.config_last_batch_keyword)
+            except tk.TclError:
+                pass
 
     def _update_language_buttons(self) -> None:
         en = getattr(self, "lang_en_btn", None)
@@ -2229,11 +2963,51 @@ class App(ctk.CTk):
         if hasattr(self, "_appearance"):
             appearance = (self._appearance.get() or "dark").strip().lower()
             self.config_appearance = appearance
+        last_search = ""
+        if hasattr(self, "scene_search_entry"):
+            try:
+                last_search = self.scene_search_entry.get().strip()
+            except tk.TclError:
+                last_search = ""
+        last_batch_kw = ""
+        if hasattr(self, "batch_filename_keyword_entry"):
+            try:
+                last_batch_kw = self.batch_filename_keyword_entry.get().strip()
+            except tk.TclError:
+                last_batch_kw = ""
+        self.config_last_batch_keyword = last_batch_kw
+        tags_autoload = bool(getattr(self, "config_tags_autoload", True))
+        if hasattr(self, "tags_autoload_var"):
+            try:
+                tags_autoload = bool(self.tags_autoload_var.get())
+            except tk.TclError:
+                pass
+        self.config_tags_autoload = tags_autoload
+        markers_autoload = bool(getattr(self, "config_markers_autoload", True))
+        if hasattr(self, "markers_autoload_var"):
+            try:
+                markers_autoload = bool(self.markers_autoload_var.get())
+            except tk.TclError:
+                pass
+        self.config_markers_autoload = markers_autoload
+        batch_scope_sel = bool(getattr(self, "config_batch_scope_selected_only", True))
+        if hasattr(self, "batch_scope_selected_var"):
+            try:
+                batch_scope_sel = bool(self.batch_scope_selected_var.get())
+            except tk.TclError:
+                pass
+        self.config_batch_scope_selected_only = batch_scope_sel
         cfg = {
             "endpoint": self._endpoint_var.get().strip(),
             "api_key": self._api_key_var.get().strip(),
             "language": self.lang_code,
             "appearance": appearance,
+            "last_scene_search": last_search,
+            "tags_autoload_on_nav": tags_autoload,
+            "markers_autoload_on_nav": markers_autoload,
+            "last_batch_keyword": last_batch_kw,
+            "batch_scope_selected_only": batch_scope_sel,
+            "marker_player": dict(getattr(self, "config_marker_player", {}) or {}),
         }
         with open(CONFIG_FILE, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2, ensure_ascii=False)
@@ -2249,6 +3023,9 @@ class App(ctk.CTk):
         search_val = self.scene_search_entry.get().strip() if hasattr(self, "scene_search_entry") else ""
         scene_id_val = self.scene_id_entry.get().strip() if hasattr(self, "scene_id_entry") else ""
         write_guard_val = self.write_guard_checkbox.get() if hasattr(self, "write_guard_checkbox") else 0
+        tags_autoload_val = self.tags_autoload_var.get() if hasattr(self, "tags_autoload_var") else None
+        markers_autoload_val = self.markers_autoload_var.get() if hasattr(self, "markers_autoload_var") else None
+        batch_kw_val = self.batch_filename_keyword_entry.get().strip() if hasattr(self, "batch_filename_keyword_entry") else ""
         self.lang_code = new_code
         self._save_config()
         for child in self.winfo_children():
@@ -2264,6 +3041,13 @@ class App(ctk.CTk):
             self.write_guard_checkbox.select()
         else:
             self.write_guard_checkbox.deselect()
+        if tags_autoload_val is not None and hasattr(self, "tags_autoload_var"):
+            self.tags_autoload_var.set(bool(tags_autoload_val))
+        if markers_autoload_val is not None and hasattr(self, "markers_autoload_var"):
+            self.markers_autoload_var.set(bool(markers_autoload_val))
+        if batch_kw_val and hasattr(self, "batch_filename_keyword_entry"):
+            self.batch_filename_keyword_entry.delete(0, "end")
+            self.batch_filename_keyword_entry.insert(0, batch_kw_val)
         self._update_language_buttons()
         self.status_var.set("Language switched live" if self.lang_code == "en" else "Sprache live umgestellt")
         self._sync_palette()
@@ -2332,6 +3116,337 @@ class App(ctk.CTk):
             return None
         return str(self.current_scene.get("id", ""))
 
+    def _tags_text_inner(self) -> Optional[tk.Text]:
+        if not hasattr(self, "tags_text"):
+            return None
+        inner = getattr(self.tags_text, "_textbox", None)
+        return inner if isinstance(inner, tk.Text) else None
+
+    def _tags_editor_body(self) -> str:
+        inner = self._tags_text_inner()
+        if inner is None:
+            return ""
+        try:
+            return inner.get("1.0", "end-1c")
+        except tk.TclError:
+            return ""
+
+    def _tags_mark_clean_snapshot(self) -> None:
+        self._tags_editor_snapshot = self._tags_editor_body()
+
+    def _is_tags_dirty(self) -> bool:
+        if not hasattr(self, "tags_text"):
+            return False
+        return self._tags_editor_body() != self._tags_editor_snapshot
+
+    def _refresh_tags_dirty_ui(self) -> None:
+        if not hasattr(self, "tags_dirty_badge"):
+            return
+        p = self._pal
+        try:
+            if self._is_tags_dirty():
+                self.tags_dirty_badge.configure(text_color=p["gold"])
+                self.tags_dirty_badge.grid(row=0, column=2, padx=12, pady=4, sticky="e")
+            else:
+                self.tags_dirty_badge.grid_remove()
+        except tk.TclError:
+            pass
+
+    def _refresh_tags_scene_context_ui(self) -> None:
+        if not hasattr(self, "tags_scene_context_label"):
+            return
+        if self.current_scene:
+            sid = str(self.current_scene.get("id", "")).strip()
+            title = str(self.current_scene.get("title") or "").strip() or "(untitled)"
+            self.tags_scene_context_label.configure(text=self.tr("tags_active_scene").format(id=sid, title=title))
+            try:
+                self.tags_no_scene_hint.grid_remove()
+            except tk.TclError:
+                pass
+        else:
+            self.tags_scene_context_label.configure(text="")
+            try:
+                self.tags_no_scene_hint.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 6))
+            except tk.TclError:
+                pass
+
+    def _on_tags_autoload_toggle(self) -> None:
+        try:
+            self.config_tags_autoload = bool(self.tags_autoload_var.get())
+        except tk.TclError:
+            return
+        try:
+            self._save_config(notify=False)
+        except Exception:
+            pass
+
+    def _on_markers_autoload_toggle(self) -> None:
+        try:
+            self.config_markers_autoload = bool(self.markers_autoload_var.get())
+        except tk.TclError:
+            return
+        try:
+            self._save_config(notify=False)
+        except Exception:
+            pass
+
+    def _markers_sel_normalized(self) -> str:
+        mid = self.marker_editor_selected_marker_id()
+        if mid:
+            return f"id:{mid}"
+        return ""
+
+    def _markers_form_body(self) -> str:
+        if not hasattr(self, "marker_title_entry"):
+            return ""
+        sel = self._markers_sel_normalized()
+        title = self.marker_title_entry.get().strip()
+        start = self.marker_start_entry.get().strip()
+        end = self.marker_end_entry.get().strip()
+        tag = self.marker_tag_combo.get().strip()
+        if tag == self.tr("primary_tag_opt"):
+            tag = ""
+        return f"{sel}\x1f{title}\x1f{start}\x1f{end}\x1f{tag}"
+
+    def _markers_mark_clean_snapshot(self) -> None:
+        self._markers_form_snapshot = self._markers_form_body()
+
+    def _is_markers_dirty(self) -> bool:
+        if not hasattr(self, "marker_title_entry"):
+            return False
+        return self._markers_form_body() != getattr(self, "_markers_form_snapshot", "")
+
+    def _refresh_markers_dirty_ui(self) -> None:
+        if not hasattr(self, "markers_dirty_badge"):
+            return
+        p = self._pal
+        try:
+            if self._is_markers_dirty():
+                self.markers_dirty_badge.configure(text_color=p["gold"])
+                self.markers_dirty_badge.grid(row=0, column=1, sticky="e", padx=(8, 0), pady=0)
+            else:
+                self.markers_dirty_badge.grid_remove()
+        except tk.TclError:
+            pass
+
+    def _refresh_markers_scene_context_ui(self) -> None:
+        if not hasattr(self, "markers_scene_context_label"):
+            return
+        if self.current_scene:
+            sid = str(self.current_scene.get("id", "")).strip()
+            title = str(self.current_scene.get("title") or "").strip() or "(untitled)"
+            self.markers_scene_context_label.configure(text=self.tr("tags_active_scene").format(id=sid, title=title))
+            try:
+                self.markers_no_scene_hint.grid_remove()
+            except tk.TclError:
+                pass
+        else:
+            self.markers_scene_context_label.configure(text="")
+            try:
+                self.markers_no_scene_hint.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 4))
+            except tk.TclError:
+                pass
+
+    def _init_markers_tab_after_build(self) -> None:
+        self._markers_mark_clean_snapshot()
+        self._refresh_markers_scene_context_ui()
+        self._refresh_markers_dirty_ui()
+        self._wire_marker_form_dirty_tracking()
+
+    def _wire_marker_form_dirty_tracking(self) -> None:
+        if getattr(self, "_markers_dirty_wired", False):
+            return
+        for wn in ("marker_title_entry", "marker_start_entry", "marker_end_entry"):
+            w = getattr(self, wn, None)
+            if w is not None:
+                w.bind("<KeyRelease>", lambda _e, app=self: app._refresh_markers_dirty_ui(), add="+")
+        if hasattr(self, "marker_tag_combo"):
+            self.marker_tag_combo.configure(command=self._on_marker_tag_combo_user_pick)
+        inner = getattr(self.marker_tag_combo, "_entry", None)
+        if inner is not None:
+            inner.bind("<KeyRelease>", lambda _e, app=self: app._refresh_markers_dirty_ui(), add="+")
+        self._markers_dirty_wired = True
+
+    def _on_marker_tag_combo_user_pick(self, _choice: str = "") -> None:
+        self._refresh_markers_dirty_ui()
+
+    def open_scene_in_markers_tab(self, scene_id: str) -> None:
+        sid = (scene_id or "").strip()
+        if not sid:
+            return
+        if not self._maybe_confirm_scene_editor_discard(sid):
+            return
+        try:
+            self.scene_id_entry.delete(0, "end")
+            self.scene_id_entry.insert(0, sid)
+        except tk.TclError:
+            return
+        self.load_scene_by_id()
+        self._set_nav("markers")
+
+    def _wire_tags_editor(self) -> None:
+        try:
+            self.update_idletasks()
+        except tk.TclError:
+            pass
+        inner = self._tags_text_inner()
+        if inner is None:
+            return
+        inner.bind("<ButtonRelease-1>", self.on_tags_text_click)
+        inner.bind("<Double-Button-1>", self._on_tags_text_double)
+        inner.bind("<Button-3>", self._on_tags_text_context_menu)
+        inner.bind("<KeyRelease>", lambda _e: self._refresh_tags_dirty_ui())
+        inner.bind("<Escape>", self._on_tags_text_escape)
+
+    def _on_scene_tag_add_combo_return(self, _event: Any) -> str:
+        self.add_scene_tag_to_editor()
+        return "break"
+
+    def _on_new_global_tag_return(self, _event: Any) -> str:
+        self.create_global_tag()
+        return "break"
+
+    def _on_ctrl_s_save_tags(self, _event: Any) -> Optional[str]:
+        if getattr(self, "_active_nav", "") != "tags":
+            return None
+        self.save_scene_tags()
+        return "break"
+
+    def _on_tags_text_escape(self, _event: Any) -> str:
+        if not self._is_tags_dirty():
+            return "break"
+        if not messagebox.askyesno(self.tr("tags_revert_title"), self.tr("tags_revert_body")):
+            return "break"
+        inner = self._tags_text_inner()
+        if inner is None:
+            return "break"
+        inner.delete("1.0", "end")
+        snap = self._tags_editor_snapshot or ""
+        if snap:
+            inner.insert("1.0", snap)
+        self._refresh_scene_tag_remove_combo()
+        self._refresh_tags_dirty_ui()
+        try:
+            self.tags_status.configure(text=self.tr("tags_reverted"))
+        except tk.TclError:
+            pass
+        return "break"
+
+    def _on_tags_text_double(self, event: tk.Event) -> str:
+        w = getattr(event, "widget", None)
+        if w is None or w is not self._tags_text_inner():
+            return "break"
+        try:
+            index = w.index(f"@{event.x},{event.y}")
+            line_no = int(str(index).split(".", 1)[0])
+            line_text = w.get(f"{line_no}.0", f"{line_no}.end").strip()
+        except Exception:
+            return "break"
+        if line_text:
+            self._clipboard_set(line_text)
+        return "break"
+
+    def _on_tags_text_context_menu(self, event: tk.Event) -> str:
+        inner = self._tags_text_inner()
+        if inner is None or getattr(event, "widget", None) is not inner:
+            return "break"
+        try:
+            index = inner.index(f"@{event.x},{event.y}")
+            line_no = int(str(index).split(".", 1)[0])
+            line_text = inner.get(f"{line_no}.0", f"{line_no}.end").strip()
+        except Exception:
+            return "break"
+        if not line_text:
+            return "break"
+        tag = line_text
+        menu = tk.Menu(self, tearoff=0)
+        menu.add_command(label=self.tr("context_copy_tag_name"), command=lambda t=tag: self._clipboard_set(t))
+        menu.add_command(
+            label=self.tr("context_tags_use_for_remove"), command=lambda t=tag: self._tags_ctx_set_remove(t)
+        )
+        menu.add_command(
+            label=self.tr("context_tags_remove_line"), command=lambda t=tag, ln=line_no: self._tags_ctx_remove_line(ln, t)
+        )
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            try:
+                menu.grab_release()
+            except tk.TclError:
+                pass
+        return "break"
+
+    def _tags_ctx_set_remove(self, tag_name: str) -> None:
+        name = (tag_name or "").strip()
+        if not name or not hasattr(self, "scene_tag_remove_combo"):
+            return
+        try:
+            self.scene_tag_remove_combo.set(name)
+        except tk.TclError:
+            pass
+
+    def _tags_ctx_remove_line(self, line_no: int, tag_name: str) -> None:
+        name = (tag_name or "").strip()
+        if not name:
+            return
+        raw = self.tags_text.get("1.0", "end").splitlines()
+        remaining: List[str] = []
+        for i, line in enumerate(raw, start=1):
+            s = line.strip()
+            if not s:
+                continue
+            if i == line_no and s == name:
+                continue
+            if s not in remaining:
+                remaining.append(s)
+        self.tags_text.delete("1.0", "end")
+        if remaining:
+            self.tags_text.insert("1.0", "\n".join(remaining))
+        self._refresh_scene_tag_remove_combo(sorted(remaining, key=str.lower))
+        self._refresh_tags_dirty_ui()
+        try:
+            self.tags_status.configure(text=f"Removed from editor: {name}")
+        except tk.TclError:
+            pass
+
+    def _maybe_confirm_scene_editor_discard(self, new_scene_id: str) -> bool:
+        """Return True to proceed loading scene, False to cancel (tags and/or marker form)."""
+        tags_dirty = self._is_tags_dirty()
+        markers_dirty = self._is_markers_dirty() if hasattr(self, "marker_title_entry") else False
+        if not tags_dirty and not markers_dirty:
+            return True
+        prior_id = str(self.current_scene.get("id", "")).strip() if self.current_scene else ""
+        new_id = (new_scene_id or "").strip()
+        same_scene = bool(prior_id and new_id and prior_id == new_id)
+        if same_scene:
+            if tags_dirty and markers_dirty:
+                body = self.tr("editors_discard_reload_both")
+            elif tags_dirty:
+                body = self.tr("tags_discard_reload_body")
+            else:
+                body = self.tr("markers_discard_reload_body")
+        else:
+            if tags_dirty and markers_dirty:
+                body = self.tr("editors_discard_switch_both")
+            elif tags_dirty:
+                body = self.tr("tags_discard_switch_body")
+            else:
+                body = self.tr("markers_discard_switch_body")
+        title = (
+            self.tr("tags_discard_title")
+            if tags_dirty and not markers_dirty
+            else self.tr("scene_editor_discard_title")
+        )
+        if messagebox.askyesno(title, body):
+            return True
+        if prior_id:
+            try:
+                self.scene_id_entry.delete(0, "end")
+                self.scene_id_entry.insert(0, prior_id)
+            except tk.TclError:
+                pass
+        return False
+
     def _refresh_tags_master_list(self) -> None:
         try:
             self.tag_name_to_id = self.client.list_tags_with_ids()
@@ -2342,8 +3457,14 @@ class App(ctk.CTk):
         self.marker_tag_combo.configure(values=values)
         self.delete_global_tag_combo.configure(values=values)
         self.scene_tag_add_combo.configure(values=values)
-        self.batch_remove_tag_combo.configure(values=values)
+        self._refresh_batch_remove_tag_combo_scope()
         self.batch_add_tag_combo.configure(values=values)
+        if hasattr(self, "replace_tag_old_combo"):
+            self.replace_tag_old_combo.configure(values=values)
+            self.replace_tag_old_combo.set(self.tr("replace_tag_old_ph"))
+        if hasattr(self, "replace_tag_new_combo"):
+            self.replace_tag_new_combo.configure(values=values)
+            self.replace_tag_new_combo.set(self.tr("replace_tag_new_ph"))
 
     def search_scenes(self) -> None:
         try:
@@ -2357,31 +3478,153 @@ class App(ctk.CTk):
         self.scene_line_to_id = {}
         self._scene_list_selected_line = None
         self.scene_count_label.configure(text=f"{len(scenes)} {self.tr('scene_count')}")
-        self.scene_list_text.configure(state="normal")
+        if len(scenes) == 0:
+            self.scene_empty_hint.configure(text=self.tr("scene_search_empty"))
+        else:
+            self.scene_empty_hint.configure(text="")
         self.scene_list_text.delete("1.0", "end")
         for idx, scene in enumerate(scenes, start=1):
             display_title = self._scene_display_title(scene)
             line = f"{idx:03d} | id={scene.scene_id} | {display_title}\n"
             self.scene_list_text.insert("end", line)
             self.scene_line_to_id[idx] = scene.scene_id
-        self.scene_list_text.configure(state="disabled")
         self._apply_scene_list_selection_style()
-
-    def on_scene_list_click(self, event: Any) -> None:
         try:
-            index = self.scene_list_text.index(f"@{event.x},{event.y}")
+            self._save_config(notify=False)
+        except Exception:
+            pass
+        self.after(10, lambda: self.scene_id_entry.focus_set())
+
+    def _on_scene_search_return(self, _event: Any = None) -> str:
+        self.search_scenes()
+        return "break"
+
+    def _nav_scene_list_line(self, delta: int) -> None:
+        if not self.scene_line_to_id:
+            return
+        lines = sorted(self.scene_line_to_id.keys())
+        if not lines:
+            return
+        lo, hi = lines[0], lines[-1]
+        cur = self._scene_list_selected_line
+        if cur is None:
+            cur = lo if delta > 0 else hi
+        else:
+            cur = int(cur) + int(delta)
+        cur = max(lo, min(hi, cur))
+        sid = self.scene_line_to_id.get(cur, "")
+        if not sid:
+            return
+        self._scene_list_selected_line = cur
+        self._set_scene_list_selection_line(cur)
+        self.scene_id_entry.delete(0, "end")
+        self.scene_id_entry.insert(0, sid)
+
+    def _on_scene_list_key_press(self, event: tk.Event) -> Optional[str]:
+        if event.keysym in ("Up", "Down"):
+            self._nav_scene_list_line(-1 if event.keysym == "Up" else 1)
+            return "break"
+        if event.keysym in ("Return", "KP_Enter"):
+            self.load_scene_by_id()
+            return "break"
+        if event.keysym in ("Tab", "ISO_Left_Tab", "Escape"):
+            return None
+        state = int(getattr(event, "state", 0) or 0)
+        ctrl = (state & 0x0004) != 0
+        if ctrl and event.keysym and str(event.keysym).lower() in ("c", "a", "insert"):
+            return None
+        return "break"
+
+    def on_scene_list_release(self, event: tk.Event) -> Optional[str]:
+        inner = self._scene_list_inner()
+        if inner is None or getattr(event, "widget", None) is not inner:
+            return None
+        try:
+            index = inner.index(f"@{event.x},{event.y}")
             line = int(str(index).split(".", 1)[0])
         except Exception:
-            return
+            return None
         scene_id = self.scene_line_to_id.get(line, "")
         if not scene_id:
             self._clear_scene_list_selection()
-            return
+            return "break"
         self._scene_list_selected_line = line
         self._set_scene_list_selection_line(line)
+        shift = (getattr(event, "state", 0) & 0x0001) != 0
+        if not shift:
+            self.scene_id_entry.delete(0, "end")
+            self.scene_id_entry.insert(0, scene_id)
+        try:
+            inner.focus_set()
+        except tk.TclError:
+            pass
+        return "break"
+
+    def on_scene_list_double(self, event: tk.Event) -> Optional[str]:
+        inner = self._scene_list_inner()
+        if inner is None or getattr(event, "widget", None) is not inner:
+            return None
+        try:
+            index = inner.index(f"@{event.x},{event.y}")
+            line = int(str(index).split(".", 1)[0])
+        except Exception:
+            return None
+        scene_id = self.scene_line_to_id.get(line, "")
+        if not scene_id:
+            return "break"
         self.scene_id_entry.delete(0, "end")
         self.scene_id_entry.insert(0, scene_id)
+        self._scene_list_selected_line = line
+        self._set_scene_list_selection_line(line)
         self.load_scene_by_id()
+        return "break"
+
+    def _refresh_scene_loaded_indicator(self) -> None:
+        if not hasattr(self, "scene_loaded_badge") or not hasattr(self, "scene_meta_label"):
+            return
+        p = self._pal
+        try:
+            self.scene_loaded_badge.configure(text_color=p["cyan"])
+        except tk.TclError:
+            return
+        sid = self.scene_id_entry.get().strip() if hasattr(self, "scene_id_entry") else ""
+        cur = self.current_scene
+        if cur and sid and str(cur.get("id", "")) == sid:
+            self.scene_loaded_badge.configure(text=self.tr("scene_loaded_badge"))
+            self.scene_loaded_badge.grid(row=0, column=0, sticky="w", padx=(0, 8))
+        else:
+            self.scene_loaded_badge.grid_remove()
+
+    def _clipboard_set(self, text: str) -> None:
+        self.clipboard_clear()
+        self.clipboard_append(text)
+        try:
+            self.status_var.set(self.tr("scenes_copied"))
+        except tk.TclError:
+            pass
+
+    def _copy_scene_id_menu(self, scene_id: str) -> None:
+        sid = (scene_id or "").strip()
+        if sid:
+            self._clipboard_set(sid)
+
+    def _copy_scene_path_menu(self, path: str) -> None:
+        raw = (path or "").strip()
+        if not raw:
+            messagebox.showwarning(self.tr("ctx_no_path_title"), self.tr("ctx_copy_path_empty"))
+            return
+        self._clipboard_set(raw)
+
+    def _copy_stash_scene_url_menu(self, scene_id: str) -> None:
+        sid = (scene_id or "").strip()
+        if not sid:
+            return
+        url = stash_scene_browser_url(self._endpoint_var.get(), sid)
+        if not url:
+            self._set_top_banner(self.tr("top_err_url"))
+            messagebox.showwarning("URL missing", self.tr("stash_url_missing"))
+            return
+        self._clipboard_set(url)
 
     def load_scene_from_clipboard(self) -> None:
         try:
@@ -2397,10 +3640,12 @@ class App(ctk.CTk):
         self.scene_id_entry.insert(0, sid)
         self.load_scene_by_id()
 
-    def load_scene_by_id(self) -> None:
+    def load_scene_by_id(self, skip_editor_discard_check: bool = False, from_marker_player: bool = False) -> None:
         scene_id = self.scene_id_entry.get().strip()
         if not scene_id:
             messagebox.showwarning("Scene ID missing", "Please enter a scene ID.")
+            return
+        if not skip_editor_discard_check and not self._maybe_confirm_scene_editor_discard(scene_id):
             return
         ln = self._scene_list_selected_line
         if ln is not None and self.scene_line_to_id.get(ln) != scene_id:
@@ -2414,10 +3659,16 @@ class App(ctk.CTk):
             self.scene_meta_label.configure(text=f"Loaded: {scene_id} | {title} | {path}")
             self.tags_status.configure(text="Scene loaded. Tags can be edited.")
             self.marker_status.configure(text="Scene loaded. Markers can be edited.")
-            self.load_tags_from_scene()
-            self.load_markers_from_scene()
+            self.load_tags_from_scene(skip_dirty_check=True)
+            self.load_markers_from_scene(skip_dirty_check=True)
+            if not from_marker_player:
+                self._sync_marker_player_from_editor_scene()
         except Exception as exc:
             messagebox.showerror("Load failed", str(exc))
+        finally:
+            self._refresh_scene_loaded_indicator()
+            self._refresh_tags_scene_context_ui()
+            self._refresh_markers_scene_context_ui()
 
     def _wire_scene_match_list(self) -> None:
         try:
@@ -2428,6 +3679,10 @@ class App(ctk.CTk):
         inner = self._scene_list_inner()
         if inner is not None:
             inner.bind("<Button-3>", self.on_scene_list_context_menu)
+            inner.bind("<ButtonRelease-1>", self.on_scene_list_release)
+            inner.bind("<Double-Button-1>", self.on_scene_list_double)
+            inner.bind("<KeyPress>", self._on_scene_list_key_press)
+            inner.bind("<<Paste>>", lambda _e: "break")
 
     def on_scene_list_context_menu(self, event: tk.Event) -> Optional[str]:
         inner = self._scene_list_inner()
@@ -2472,6 +3727,16 @@ class App(ctk.CTk):
             label=self.tr("context_open_explorer"),
             command=lambda pt=pth: self._open_folder_in_explorer(pt),
         )
+        menu.add_command(
+            label=self.tr("context_open_markers_tab"),
+            command=lambda s=sid: self.open_scene_in_markers_tab(s),
+        )
+        menu.add_separator()
+        menu.add_command(label=self.tr("context_copy_sid"), command=lambda s=sid: self._copy_scene_id_menu(s))
+        menu.add_command(label=self.tr("context_copy_path"), command=lambda pt=pth: self._copy_scene_path_menu(pt))
+        menu.add_command(
+            label=self.tr("context_copy_stash_url"), command=lambda s=sid: self._copy_stash_scene_url_menu(s)
+        )
         try:
             menu.tk_popup(event.x_root, event.y_root)
         finally:
@@ -2508,16 +3773,11 @@ class App(ctk.CTk):
         if not sid:
             messagebox.showwarning("Scene ID missing", "Please enter or select a scene ID first.")
             return
-        endpoint = self._endpoint_var.get().strip().rstrip("/")
-        if not endpoint:
+        url = stash_scene_browser_url(self._endpoint_var.get(), sid)
+        if not url:
             self._set_top_banner(self.tr("top_err_url"))
             messagebox.showwarning("URL missing", self.tr("stash_url_missing"))
             return
-        if endpoint.lower().endswith("/graphql"):
-            base = endpoint[: -len("/graphql")]
-        else:
-            base = endpoint
-        url = f"{base}/scenes/{sid}"
         try:
             webbrowser.open(url)
         except Exception as exc:
@@ -2542,10 +3802,13 @@ class App(ctk.CTk):
         self.scene_id_entry.insert(0, str(self.current_scene.get("id", "")))
         self.load_scene_by_id()
 
-    def load_tags_from_scene(self) -> None:
+    def load_tags_from_scene(self, skip_dirty_check: bool = False) -> None:
         scene_id = self._require_scene()
         if not scene_id:
             return
+        if not skip_dirty_check and self._is_tags_dirty():
+            if not messagebox.askyesno(self.tr("tags_discard_title"), self.tr("tags_discard_loadfrom_body")):
+                return
         tags = self.current_scene.get("tags") or []
         names = [str(t.get("name", "")).strip() for t in tags if isinstance(t, dict)]
         names = sorted([n for n in names if n], key=str.lower)
@@ -2554,6 +3817,8 @@ class App(ctk.CTk):
             self.tags_text.insert("1.0", "\n".join(names))
         self.tags_status.configure(text=f"{len(names)} tags loaded")
         self._refresh_scene_tag_remove_combo(names)
+        self._tags_mark_clean_snapshot()
+        self._refresh_tags_dirty_ui()
 
     def save_scene_tags(self) -> None:
         if not self._is_write_enabled():
@@ -2578,7 +3843,9 @@ class App(ctk.CTk):
             tag_ids = [self.tag_name_to_id[n] for n in names]
             self.client.scene_update(scene_id, tag_ids)
             self.tags_status.configure(text=f"Tags saved ({len(tag_ids)})")
+            self._tags_mark_clean_snapshot()
             self.reload_current_scene()
+            self.after(10, lambda: self.tags_text.focus_set() if hasattr(self, "tags_text") else None)
         except Exception as exc:
             messagebox.showerror("Failed to save tags", str(exc))
 
@@ -2592,10 +3859,15 @@ class App(ctk.CTk):
         self.scene_tag_remove_combo.set(values[0] if values else "")
 
     def on_tags_text_click(self, event: Any) -> None:
+        w = getattr(event, "widget", None)
+        if w is None:
+            w = self._tags_text_inner()
+        if w is None:
+            return
         try:
-            index = self.tags_text.index(f"@{event.x},{event.y}")
+            index = w.index(f"@{event.x},{event.y}")
             line_no = int(str(index).split(".", 1)[0])
-            line_text = self.tags_text.get(f"{line_no}.0", f"{line_no}.end").strip()
+            line_text = w.get(f"{line_no}.0", f"{line_no}.end").strip()
         except Exception:
             return
         if not line_text:
@@ -2614,6 +3886,7 @@ class App(ctk.CTk):
             self.tags_text.insert("1.0", "\n".join(remaining))
         self._refresh_scene_tag_remove_combo(sorted(remaining, key=str.lower))
         self.tags_status.configure(text=f"Tag removed from editor: {tag_name} (then save tags)")
+        self._refresh_tags_dirty_ui()
 
     def remove_scene_tag_and_save(self) -> None:
         tag_name = self.scene_tag_remove_combo.get().strip()
@@ -2640,6 +3913,7 @@ class App(ctk.CTk):
         self.tags_text.insert("1.0", "\n".join(names))
         self._refresh_scene_tag_remove_combo(names)
         self.tags_status.configure(text=f"Tag added to scene: {tag_name} (then save tags)")
+        self._refresh_tags_dirty_ui()
 
     def create_global_tag(self) -> None:
         if not self._is_write_enabled():
@@ -2681,6 +3955,111 @@ class App(ctk.CTk):
         except Exception as exc:
             messagebox.showerror("Failed to delete tag", str(exc))
 
+    def replace_global_tag_on_all_scenes(self) -> None:
+        if not self._is_write_enabled():
+            return
+        try:
+            self.tag_name_to_id = self.client.list_tags_with_ids()
+        except Exception as exc:
+            messagebox.showerror(self.tr("replace_tag_bad_title"), str(exc))
+            return
+        old_ph = self.tr("replace_tag_old_ph")
+        new_ph = self.tr("replace_tag_new_ph")
+        old_name = self.replace_tag_old_combo.get().strip()
+        if not old_name or old_name == old_ph:
+            messagebox.showwarning(self.tr("replace_tag_bad_title"), self.tr("replace_tag_bad_old"))
+            return
+        new_name = self.replace_tag_new_combo.get().strip()
+        if not new_name or new_name == new_ph:
+            messagebox.showwarning(self.tr("replace_tag_bad_title"), self.tr("replace_tag_bad_new"))
+            return
+        if old_name.lower() == new_name.lower():
+            messagebox.showwarning(self.tr("replace_tag_bad_title"), self.tr("replace_tag_same"))
+            return
+        if old_name not in self.tag_name_to_id:
+            messagebox.showwarning(self.tr("replace_tag_bad_title"), self.tr("replace_tag_bad_old"))
+            return
+        canonical_new: Optional[str] = None
+        for k in self.tag_name_to_id:
+            if k.lower() == new_name.lower():
+                canonical_new = k
+                break
+        if canonical_new is None:
+            if not messagebox.askyesno(
+                self.tr("marker_tag_missing_title"),
+                self.tr("marker_tag_missing_body").format(name=new_name),
+            ):
+                return
+            try:
+                self.client.create_tag(new_name)
+                self.tag_name_to_id = self.client.list_tags_with_ids()
+            except Exception as exc:
+                messagebox.showerror(self.tr("replace_tag_bad_title"), str(exc))
+                return
+            for k in self.tag_name_to_id:
+                if k.lower() == new_name.lower():
+                    canonical_new = k
+                    break
+            if canonical_new is None:
+                messagebox.showerror(self.tr("replace_tag_bad_title"), self.tr("replace_tag_bad_new"))
+                return
+        new_name = canonical_new
+        if old_name.lower() == new_name.lower():
+            messagebox.showwarning(self.tr("replace_tag_bad_title"), self.tr("replace_tag_same"))
+            return
+
+        try:
+            scenes = self.client.list_scenes_with_tags()
+        except Exception as exc:
+            messagebox.showerror(self.tr("replace_tag_bad_title"), str(exc))
+            return
+
+        old_lc = old_name.lower()
+        updates: List[tuple[str, List[str]]] = []
+        for scene in scenes:
+            names = self._normalize_scene_tag_names(scene.get("tags"))
+            if not any(n.lower() == old_lc for n in names):
+                continue
+            new_names = [n for n in names if n.lower() != old_lc]
+            if not any(n.lower() == new_name.lower() for n in new_names):
+                new_names.append(new_name)
+            new_names = sorted(set(new_names), key=str.lower)
+            missing = [n for n in new_names if n not in self.tag_name_to_id]
+            if missing:
+                continue
+            tag_ids = [self.tag_name_to_id[n] for n in new_names]
+            sid = str(scene.get("id", "")).strip()
+            if sid:
+                updates.append((sid, tag_ids))
+
+        if not updates:
+            messagebox.showinfo(self.tr("replace_tag_done_title"), self.tr("replace_tag_none"))
+            return
+        if not messagebox.askyesno(
+            self.tr("replace_tag_bad_title"),
+            self.tr("replace_tag_confirm").format(n=len(updates), old=old_name, new=new_name),
+        ):
+            return
+
+        ok = 0
+        for sid, tids in updates:
+            try:
+                self.client.scene_update(sid, tids)
+                ok += 1
+            except Exception:
+                pass
+
+        self._refresh_tags_master_list()
+        cur = str(self.current_scene.get("id", "")) if self.current_scene else ""
+        if cur and any(sid == cur for sid, _ in updates):
+            self._tags_mark_clean_snapshot()
+            self.reload_current_scene()
+        try:
+            self.tags_status.configure(text=self.tr("replace_tag_done").format(n=ok))
+        except tk.TclError:
+            pass
+        messagebox.showinfo(self.tr("replace_tag_done_title"), self.tr("replace_tag_done").format(n=ok))
+
     def _marker_lines(self, markers: List[Dict[str, Any]]) -> List[str]:
         lines: List[str] = []
         for idx, marker in enumerate(markers, start=1):
@@ -2691,6 +4070,57 @@ class App(ctk.CTk):
             ptag = str(primary.get("name") or "")
             lines.append(f"{idx:03d} | {sec}->{end_sec} | {title} | {ptag}")
         return lines
+
+    def switch_editor_scene_from_player(self, scene_id: str) -> bool:
+        """Load scene_id into the main editor so markers/tags match the player. False if user cancelled discard."""
+        sid = (scene_id or "").strip()
+        if not sid:
+            return False
+        cur = str(self.current_scene.get("id", "")).strip() if self.current_scene else ""
+        if sid == cur:
+            return True
+        if not self._maybe_confirm_scene_editor_discard(sid):
+            return False
+        try:
+            self.scene_id_entry.delete(0, "end")
+            self.scene_id_entry.insert(0, sid)
+        except tk.TclError:
+            return False
+        self.load_scene_by_id(skip_editor_discard_check=True, from_marker_player=True)
+        now = str(self.current_scene.get("id", "")).strip() if self.current_scene else ""
+        return now == sid
+
+    def _marker_id_for_combo_selection(self, raw: str) -> Optional[str]:
+        if not hasattr(self, "marker_option_to_id"):
+            return None
+        sel = (raw or "").strip()
+        ph = self.tr("select_marker")
+        if not sel or sel == ph:
+            return None
+        mid = self.marker_option_to_id.get(raw) or self.marker_option_to_id.get(sel)
+        if mid:
+            s = str(mid).strip()
+            return s if s else None
+        for k, v in self.marker_option_to_id.items():
+            if k.strip() == sel:
+                s = str(v).strip() if v else ""
+                return s if s else None
+        return None
+
+    def marker_editor_selected_marker_id(self) -> Optional[str]:
+        mid = getattr(self, "_marker_editor_target_id", None)
+        if not mid:
+            return None
+        s = str(mid).strip()
+        return s if s else None
+
+    def marker_form_start_seconds_safe(self) -> float:
+        if not hasattr(self, "marker_start_entry"):
+            return 0.0
+        try:
+            return mmss_to_seconds(self.marker_start_entry.get().strip())
+        except Exception:
+            return 0.0
 
     def open_marker_preview_player(self) -> None:
         try:
@@ -2707,6 +4137,11 @@ class App(ctk.CTk):
                     win.destroy()
             except Exception:
                 pass
+        try:
+            if hasattr(self, "new_marker_form"):
+                self.new_marker_form()
+        except Exception:
+            pass
         from marker_preview_player import MarkerPreviewPlayer
 
         self._marker_player_win = MarkerPreviewPlayer(self, self.tr)
@@ -2882,15 +4317,23 @@ class App(ctk.CTk):
         self.after(20, _open_sequence)
 
         dlg.wait_window()
+        self._refresh_markers_dirty_ui()
         return bool(outcome["ok"])
 
-    def load_markers_from_scene(self) -> None:
+    def load_markers_from_scene(self, skip_dirty_check: bool = False) -> None:
         scene_id = self._require_scene()
         if not scene_id:
             return
+        if not skip_dirty_check and self._is_markers_dirty():
+            if not messagebox.askyesno(
+                self.tr("scene_editor_discard_title"),
+                self.tr("markers_discard_loadfrom_body"),
+            ):
+                return
         markers = self.current_scene.get("scene_markers") or []
 
         options: List[str] = []
+        self._marker_list_last_clicked_option = None
         self.marker_option_to_id = {}
         for idx, marker in enumerate(markers, start=1):
             marker_id = str(marker.get("id", ""))
@@ -2901,13 +4344,13 @@ class App(ctk.CTk):
             options.append(option)
             self.marker_option_to_id[option] = marker_id
 
-        self.marker_selector.configure(values=options or [""])
-        if options:
-            self.marker_selector.set(options[0])
-            self.on_select_marker(options[0])
-        else:
-            self.marker_selector.set("")
-            self.new_marker_form()
+        ph = self.tr("select_marker")
+        # Keep placeholder in the list so the user can clear the marker selection after picking one.
+        display_values = [ph] + options if options else [ph]
+        self.marker_selector.configure(values=display_values)
+        # Do not auto-select the first marker: that blocks "new marker" + Player I/O on an empty selection
+        # and overrides an intentional "Marker auswählen" state after reload.
+        self.new_marker_form()
 
         self.marker_list_text.configure(state="normal")
         self.marker_list_text.delete("1.0", "end")
@@ -2919,7 +4362,10 @@ class App(ctk.CTk):
         for line in self._marker_lines(markers):
             self.marker_list_text.insert("end", line + "\n")
         self.marker_list_text.configure(state="disabled")
+        self._configure_scene_list_pointer_cursor()
         self.marker_status.configure(text=f"{len(markers)} markers loaded")
+        self._markers_mark_clean_snapshot()
+        self._refresh_markers_dirty_ui()
 
     def on_marker_list_click(self, event: Any) -> None:
         try:
@@ -2930,6 +4376,18 @@ class App(ctk.CTk):
         option = self.marker_line_to_option.get(line, "")
         if not option:
             return
+        last = getattr(self, "_marker_list_last_clicked_option", None)
+        cur_id = self.marker_editor_selected_marker_id()
+        if last == option and cur_id:
+            try:
+                mid = str(self.marker_option_to_id.get(option, "")).strip()
+            except Exception:
+                mid = ""
+            if mid and mid == cur_id:
+                self._marker_list_last_clicked_option = None
+                self.new_marker_form()
+                return
+        self._marker_list_last_clicked_option = option
         self.marker_selector.set(option)
         self.on_select_marker(option)
 
@@ -2942,13 +4400,55 @@ class App(ctk.CTk):
                 return marker
         return None
 
+    def _notify_marker_player_seek(self, seconds: float) -> None:
+        win = getattr(self, "_marker_player_win", None)
+        if win is None:
+            return
+        try:
+            if not win.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        try:
+            win.seek_to_seconds(seconds)
+        except Exception:
+            pass
+
+    def _sync_marker_player_from_editor_scene(self) -> None:
+        """If the marker preview player is open, match its URL/video to the scene loaded in the editor (Tab Scenes)."""
+        win = getattr(self, "_marker_player_win", None)
+        if win is None:
+            return
+        try:
+            if not win.winfo_exists():
+                return
+        except tk.TclError:
+            return
+        fn = getattr(win, "sync_scene_from_editor", None)
+        if not callable(fn):
+            return
+        try:
+            fn()
+        except Exception:
+            pass
+
     def on_select_marker(self, option: str) -> None:
-        marker_id = self.marker_option_to_id.get(option)
+        ph = self.tr("select_marker")
+        o = (option or "").strip()
+        if not o or o == ph:
+            self.new_marker_form()
+            return
+        marker_id = self._marker_id_for_combo_selection(option)
         if not marker_id:
+            self.new_marker_form()
             return
         marker = self._find_marker_by_id(marker_id)
         if not marker:
+            self.new_marker_form()
             return
+        ln = self._marker_list_line_for_option(o)
+        self._set_marker_list_selection_line(ln)
+        self._marker_editor_target_id = marker_id
         self.marker_title_entry.delete(0, "end")
         self.marker_title_entry.insert(0, str(marker.get("title") or ""))
         self.marker_start_entry.delete(0, "end")
@@ -2957,15 +4457,34 @@ class App(ctk.CTk):
         self.marker_end_entry.insert(0, seconds_to_mmss(marker.get("end_seconds", marker.get("seconds", 0))))
         primary = marker.get("primary_tag") or {}
         self.marker_tag_combo.set(str(primary.get("name") or ""))
+        try:
+            self._notify_marker_player_seek(float(marker.get("seconds") or 0.0))
+        except (TypeError, ValueError):
+            self._notify_marker_player_seek(0.0)
+        self._markers_mark_clean_snapshot()
+        self._refresh_markers_dirty_ui()
 
     def new_marker_form(self) -> None:
-        self.marker_selector.set("")
+        self._marker_editor_target_id = None
+        self._marker_list_last_clicked_option = None
+        self._set_marker_list_selection_line(None)
+        ph = self.tr("select_marker")
+        try:
+            vals = list(self.marker_selector.cget("values") or ())
+        except tk.TclError:
+            vals = ()
+        if ph in vals:
+            self.marker_selector.set(ph)
+        else:
+            self.marker_selector.set("")
         self.marker_title_entry.delete(0, "end")
         self.marker_start_entry.delete(0, "end")
         self.marker_start_entry.insert(0, "00:00")
         self.marker_end_entry.delete(0, "end")
         self.marker_end_entry.insert(0, "00:00")
-        self.marker_tag_combo.set("")
+        self.marker_tag_combo.set(self.tr("primary_tag_opt"))
+        self._markers_mark_clean_snapshot()
+        self._refresh_markers_dirty_ui()
 
     def _resolve_tag_id_by_name(self, tag_name: str) -> Optional[str]:
         name = tag_name.strip()
@@ -3007,8 +4526,7 @@ class App(ctk.CTk):
                 messagebox.showerror("Failed to create tag", str(exc))
                 return
         tag_id = self._resolve_tag_id_by_name(tag_name) if tag_name else None
-        selected = self.marker_selector.get().strip()
-        marker_id = self.marker_option_to_id.get(selected)
+        marker_id = self.marker_editor_selected_marker_id()
 
         if marker_id and not tag_id:
             marker = self._find_marker_by_id(marker_id)
@@ -3033,6 +4551,7 @@ class App(ctk.CTk):
                 self.client.create_marker(scene_id, title, start_seconds, end_seconds, tag_id)
                 self.marker_status.configure(text="Marker created")
             self.reload_current_scene()
+            self.new_marker_form()
         except Exception as exc:
             messagebox.showerror("Failed to save marker", str(exc))
 
@@ -3042,31 +4561,22 @@ class App(ctk.CTk):
         self._schedule_entry_placeholder_refresh(entry)
         self._xfer_schedule_duration_refresh()
 
-    def _xfer_fill_from_editor(self, to_source: bool) -> None:
-        if not self.current_scene:
-            messagebox.showwarning(self.tr("marker_xfer_title"), self.tr("marker_xfer_no_editor_scene"))
+    def _toggle_marker_xfer_section(self) -> None:
+        self._marker_xfer_section_expanded = not self._marker_xfer_section_expanded
+        body = getattr(self, "marker_xfer_body", None)
+        if body is None:
             return
-        sid = str(self.current_scene.get("id", "")).strip()
-        if not sid:
-            messagebox.showwarning(self.tr("marker_xfer_title"), self.tr("marker_xfer_no_editor_scene"))
-            return
-        w = self.xfer_src_entry if to_source else self.xfer_dst_entry
-        self._xfer_set_scene_id_field(w, sid)
-
-    def _xfer_fill_from_clipboard(self, to_source: bool) -> None:
-        try:
-            raw = self.clipboard_get()
-        except tk.TclError:
-            raw = ""
-        if not (raw or "").strip():
-            messagebox.showwarning(self.tr("clipboard_empty_title"), self.tr("clipboard_empty_body"))
-            return
-        parsed = extract_stash_scene_id_from_clipboard(raw)
-        if not parsed:
-            messagebox.showwarning(self.tr("clipboard_invalid_title"), self.tr("clipboard_invalid_body"))
-            return
-        w = self.xfer_src_entry if to_source else self.xfer_dst_entry
-        self._xfer_set_scene_id_field(w, parsed)
+        if self._marker_xfer_section_expanded:
+            body.grid(row=1, column=0, sticky="ew", pady=(4, 0))
+            self._xfer_schedule_duration_refresh()
+        else:
+            body.grid_remove()
+        cap = (
+            self.tr("marker_xfer_toggle_collapse")
+            if self._marker_xfer_section_expanded
+            else self.tr("marker_xfer_toggle_expand")
+        )
+        self.marker_xfer_section_toggle.configure(text=cap)
 
     def _xfer_swap_fields(self) -> None:
         a = self.xfer_src_entry.get()
@@ -3220,8 +4730,7 @@ class App(ctk.CTk):
     def delete_selected_marker(self) -> None:
         if not self._is_write_enabled():
             return
-        selected = self.marker_selector.get().strip()
-        marker_id = self.marker_option_to_id.get(selected)
+        marker_id = self.marker_editor_selected_marker_id()
         if not marker_id:
             messagebox.showwarning("No selection", "Please select a marker first.")
             return
@@ -3272,12 +4781,113 @@ class App(ctk.CTk):
             self.batch_scope_selected_var.set(False)
         elif not self.batch_scope_selected_var.get():
             self.batch_scope_all_var.set(True)
+        self._persist_batch_scope()
+        self._refresh_batch_remove_tag_combo_scope()
 
     def _on_batch_scope_selected_toggle(self) -> None:
         if self.batch_scope_selected_var.get():
             self.batch_scope_all_var.set(False)
         elif not self.batch_scope_all_var.get():
             self.batch_scope_selected_var.set(True)
+        self._persist_batch_scope()
+        self._refresh_batch_remove_tag_combo_scope()
+
+    def _persist_batch_scope(self) -> None:
+        try:
+            self.config_batch_scope_selected_only = bool(self.batch_scope_selected_var.get())
+        except tk.TclError:
+            return
+        try:
+            self._save_config(notify=False)
+        except Exception:
+            pass
+
+    def _on_batch_keyword_return(self, _event: Any = None) -> str:
+        self.batch_search_scenes_by_keyword()
+        return "break"
+
+    def _wire_batch_listbox(self) -> None:
+        if hasattr(self, "batch_results_listbox"):
+            self.batch_results_listbox.bind("<Double-Button-1>", self._on_batch_list_double)
+            self.batch_results_listbox.bind("<<ListboxSelect>>", self._on_batch_listbox_select)
+        self._refresh_batch_empty_hint(len(getattr(self, "batch_scene_matches", []) or []), None, False)
+
+    def _on_batch_list_double(self, event: tk.Event) -> Optional[str]:
+        if not hasattr(self, "batch_results_listbox"):
+            return None
+        idx = self.batch_results_listbox.nearest(event.y)
+        if idx < 0 or idx >= self.batch_results_listbox.size():
+            return None
+        sid = self.batch_index_to_scene_id.get(idx, "")
+        if sid:
+            self.open_scene_in_stash(sid)
+        return None
+
+    def _resolve_batch_tag_key(self, raw: str) -> Optional[str]:
+        s = (raw or "").strip()
+        if not s:
+            return None
+        for k in self.tag_name_to_id:
+            if k.lower() == s.lower():
+                return k
+        return None
+
+    def _batch_remove_tag_combo_value_list(self) -> List[str]:
+        """Detach combo: full tag list, or — if scope is «selected only» and rows are selected — union of tags on those scenes."""
+        master = sorted(self.tag_name_to_id.keys(), key=str.lower) if self.tag_name_to_id else []
+        full_vals = [""] + master
+        if not hasattr(self, "batch_scope_selected_var") or not self.batch_scope_selected_var.get():
+            return full_vals
+        try:
+            sel = list(self.batch_results_listbox.curselection())
+        except tk.TclError:
+            sel = []
+        if not sel:
+            return full_vals
+        union: set[str] = set()
+        for idx in sel:
+            if 0 <= idx < len(self.batch_scene_matches):
+                for n in self._normalize_scene_tag_names(self.batch_scene_matches[idx].get("tags")):
+                    ck = self._resolve_batch_tag_key(n)
+                    if ck:
+                        union.add(ck)
+        if not union:
+            return [""]
+        return [""] + sorted(union, key=str.lower)
+
+    def _refresh_batch_remove_tag_combo_scope(self) -> None:
+        if not hasattr(self, "batch_remove_tag_combo"):
+            return
+        try:
+            vals = self._batch_remove_tag_combo_value_list()
+            self.batch_remove_tag_combo.configure(values=vals)
+            ph = self.tr("select_tag_remove")
+            cur = (self.batch_remove_tag_combo.get() or "").strip()
+            if cur and cur != ph and cur not in vals:
+                cur_lc = cur.lower()
+                if not any((v or "").strip().lower() == cur_lc for v in vals if isinstance(v, str)):
+                    self.batch_remove_tag_combo.set(ph)
+        except tk.TclError:
+            pass
+
+    def _on_batch_listbox_select(self, _event: Any = None) -> None:
+        self._refresh_batch_remove_tag_combo_scope()
+
+    def _refresh_batch_empty_hint(self, n: int, terms: Optional[List[str]], searched: bool) -> None:
+        if not hasattr(self, "batch_empty_hint"):
+            return
+        try:
+            if not searched:
+                self.batch_empty_hint.configure(text=self.tr("batch_idle_hint"))
+                return
+            if n == 0:
+                self.batch_empty_hint.configure(
+                    text=self.tr("batch_search_empty") if terms else self.tr("batch_no_scenes")
+                )
+            else:
+                self.batch_empty_hint.configure(text="")
+        except tk.TclError:
+            pass
 
     def _batch_scene_display_title(self, scene: Dict[str, Any]) -> str:
         title = str(scene.get("title") or "").strip()
@@ -3307,6 +4917,42 @@ class App(ctk.CTk):
             return True
         return all(term in p for term in terms)
 
+    def _batch_collect_target_scenes(self) -> List[Dict[str, Any]]:
+        """Scenes matching the batch keyword filter and scope (same rules as apply-tag)."""
+        keyword_raw = self.batch_filename_keyword_entry.get().strip()
+        terms = self._parse_keyword_terms(keyword_raw)
+        selected_only = self.batch_scope_selected_var.get()
+        selected_indices: set[int] = set()
+        if selected_only:
+            selected_indices = set(self.batch_results_listbox.curselection())
+            if not selected_indices:
+                raise ValueError("__BATCH_NO_SELECTION__")
+        scenes = self.batch_scene_matches
+        if not scenes:
+            scenes = self.client.list_scenes_with_tags()
+        selected_ids: set[str] = set()
+        if selected_only:
+            selected_ids = {
+                self.batch_index_to_scene_id[i]
+                for i in selected_indices
+                if i in self.batch_index_to_scene_id
+            }
+        out: List[Dict[str, Any]] = []
+        for scene in scenes:
+            scene_id = str(scene.get("id", ""))
+            if not scene_id:
+                continue
+            files = scene.get("files") or []
+            path = ""
+            if files and isinstance(files[0], dict):
+                path = str(files[0].get("path", ""))
+            if not self._path_matches_all_terms(path, terms):
+                continue
+            if selected_only and scene_id not in selected_ids:
+                continue
+            out.append(scene)
+        return out
+
     def batch_search_scenes_by_keyword(self) -> None:
         keyword_raw = self.batch_filename_keyword_entry.get().strip()
         terms = self._parse_keyword_terms(keyword_raw)
@@ -3323,12 +4969,18 @@ class App(ctk.CTk):
             self.batch_scene_matches = matches
             self._render_batch_matches_listbox()
             self.batch_results_label.configure(text=f"{self.tr('matches')}: {len(matches)}")
-            if terms:
-                self.batch_status.configure(text=f"Search complete: {len(matches)} matches for '{', '.join(terms)}'")
-            else:
-                self.batch_status.configure(text=f"Search complete: {len(matches)} matches (all scenes)")
+            term_display = ", ".join(terms) if terms else self.tr("batch_terms_all")
+            self.batch_status.configure(
+                text=self.tr("batch_status_search_done").format(n=len(matches), terms=term_display)
+            )
+            self._refresh_batch_empty_hint(len(matches), terms, True)
+            try:
+                self._save_config(notify=False)
+            except Exception:
+                pass
+            self.after(10, lambda: self.batch_results_listbox.focus_set() if hasattr(self, "batch_results_listbox") else None)
         except Exception as exc:
-            messagebox.showerror("Batch search failed", str(exc))
+            messagebox.showerror(self.tr("batch_tag_op_title"), str(exc))
 
     def _render_batch_matches_listbox(self) -> None:
         self.batch_results_listbox.delete(0, tk.END)
@@ -3342,98 +4994,137 @@ class App(ctk.CTk):
             label = f"{idx:03d} | id={sid} | {self._batch_scene_display_title(scene)} | {path}"
             self.batch_results_listbox.insert(tk.END, label)
             self.batch_index_to_scene_id[idx - 1] = sid
+        self._refresh_batch_remove_tag_combo_scope()
 
     def batch_select_all_matches(self) -> None:
         if self.batch_results_listbox.size() > 0:
             self.batch_results_listbox.selection_set(0, tk.END)
+        self._refresh_batch_remove_tag_combo_scope()
 
     def batch_clear_all_matches(self) -> None:
         self.batch_results_listbox.selection_clear(0, tk.END)
+        self._refresh_batch_remove_tag_combo_scope()
 
     def batch_remove_tag_all_scenes(self) -> None:
         if not self._is_write_enabled():
             return
-        tag_name = self._get_batch_remove_tag_name()
-        if not tag_name:
-            messagebox.showwarning("Tag missing", "Please select a tag to remove.")
+        raw_tag = self._get_batch_remove_tag_name()
+        if not raw_tag:
+            messagebox.showwarning(self.tr("batch_tag_op_title"), self.tr("batch_tag_unknown"))
             return
         try:
-            scenes = self.client.list_scenes_with_tags()
+            self.tag_name_to_id = self.client.list_tags_with_ids()
+        except Exception as exc:
+            messagebox.showerror(self.tr("batch_tag_op_title"), str(exc))
+            return
+        tag_key = self._resolve_batch_tag_key(raw_tag)
+        if not tag_key:
+            messagebox.showwarning(self.tr("batch_tag_op_title"), self.tr("batch_tag_unknown"))
+            return
+        tag_lc = tag_key.lower()
+        try:
+            scenes = self._batch_collect_target_scenes()
+        except ValueError as exc:
+            if str(exc) == "__BATCH_NO_SELECTION__":
+                messagebox.showwarning(self.tr("batch_no_selection_title"), self.tr("batch_no_selection_body"))
+                return
+            raise
+        except Exception as exc:
+            messagebox.showerror(self.tr("batch_tag_op_title"), str(exc))
+            return
+        n_targets = 0
+        for scene in scenes:
+            names = self._normalize_scene_tag_names(scene.get("tags"))
+            if any(n.lower() == tag_lc for n in names):
+                n_targets += 1
+        if n_targets == 0:
+            messagebox.showinfo(self.tr("batch_tag_op_title"), self.tr("batch_remove_none"))
+            return
+        if not messagebox.askyesno(
+            self.tr("batch_tag_op_title"),
+            self.tr("batch_remove_confirm").format(tag=tag_key, n=n_targets),
+        ):
+            return
+        try:
             updates = 0
             for scene in scenes:
                 scene_id = str(scene.get("id", ""))
                 if not scene_id:
                     continue
                 names = self._normalize_scene_tag_names(scene.get("tags"))
-                if tag_name not in names:
+                if not any(n.lower() == tag_lc for n in names):
                     continue
-                new_names = [n for n in names if n != tag_name]
+                new_names = [n for n in names if n.lower() != tag_lc]
                 missing = [n for n in new_names if n not in self.tag_name_to_id]
                 if missing:
                     continue
                 tag_ids = [self.tag_name_to_id[n] for n in new_names]
                 self.client.scene_update(scene_id, tag_ids)
+                raw_tags = scene.get("tags") or []
+                scene["tags"] = [
+                    t
+                    for t in raw_tags
+                    if isinstance(t, dict) and str(t.get("name", "")).strip().lower() != tag_lc
+                ]
                 updates += 1
-            self.batch_status.configure(text=f"Batch complete: removed tag '{tag_name}' from {updates} scenes")
+            self.batch_status.configure(text=self.tr("batch_remove_done").format(n=updates))
             if self.current_scene:
                 self.reload_current_scene()
+            self._refresh_batch_remove_tag_combo_scope()
         except Exception as exc:
-            messagebox.showerror("Batch failed", str(exc))
+            messagebox.showerror(self.tr("batch_tag_op_title"), str(exc))
 
     def batch_add_tag_by_filename(self) -> None:
         if not self._is_write_enabled():
             return
-        keyword_raw = self.batch_filename_keyword_entry.get().strip()
-        terms = self._parse_keyword_terms(keyword_raw)
-        tag_name = self._get_batch_add_tag_name()
-        if not tag_name:
-            messagebox.showwarning("Tag missing", "Please select a tag to add.")
+        raw_add = self._get_batch_add_tag_name()
+        if not raw_add:
+            messagebox.showwarning(self.tr("batch_tag_op_title"), self.tr("batch_tag_unknown"))
             return
-        if tag_name not in self.tag_name_to_id:
+        try:
+            self.tag_name_to_id = self.client.list_tags_with_ids()
+        except Exception as exc:
+            messagebox.showerror(self.tr("batch_tag_op_title"), str(exc))
+            return
+        tag_key = self._resolve_batch_tag_key(raw_add)
+        if tag_key is None:
             if not messagebox.askyesno(
-                "Tag does not exist",
-                f"The tag '{tag_name}' does not exist in Stash yet.\nCreate it automatically now?",
+                self.tr("marker_tag_missing_title"),
+                self.tr("marker_tag_missing_body").format(name=raw_add),
             ):
                 return
             try:
-                self.client.create_tag(tag_name)
+                self.client.create_tag(raw_add)
                 self._refresh_tags_master_list()
             except Exception as exc:
-                messagebox.showerror("Failed to create tag", str(exc))
+                messagebox.showerror(self.tr("batch_tag_op_title"), str(exc))
                 return
-        selected_only = self.batch_scope_selected_var.get()
+            tag_key = self._resolve_batch_tag_key(raw_add)
+        if not tag_key:
+            messagebox.showerror(self.tr("batch_tag_op_title"), self.tr("batch_tag_unknown"))
+            return
+        tag_lc = tag_key.lower()
         try:
-            scenes = self.batch_scene_matches
-            if not scenes:
-                scenes = self.client.list_scenes_with_tags()
-            selected_ids = set()
-            if selected_only:
-                selected_indices = set(self.batch_results_listbox.curselection())
-                selected_ids = {
-                    self.batch_index_to_scene_id[i]
-                    for i in selected_indices
-                    if i in self.batch_index_to_scene_id
-                }
+            scenes = self._batch_collect_target_scenes()
+        except ValueError as exc:
+            if str(exc) == "__BATCH_NO_SELECTION__":
+                messagebox.showwarning(self.tr("batch_no_selection_title"), self.tr("batch_no_selection_body"))
+                return
+            raise
+        except Exception as exc:
+            messagebox.showerror(self.tr("batch_tag_op_title"), str(exc))
+            return
+        try:
+            matches = len(scenes)
             updates = 0
-            matches = 0
             for scene in scenes:
                 scene_id = str(scene.get("id", ""))
                 if not scene_id:
                     continue
-                files = scene.get("files") or []
-                path = ""
-                if files and isinstance(files[0], dict):
-                    path = str(files[0].get("path", ""))
-                if not self._path_matches_all_terms(path, terms):
-                    continue
-                if selected_only:
-                    if scene_id not in selected_ids:
-                        continue
-                matches += 1
                 names = self._normalize_scene_tag_names(scene.get("tags"))
-                if tag_name in names:
+                if any(n.lower() == tag_lc for n in names):
                     continue
-                new_names = sorted(set(names + [tag_name]), key=str.lower)
+                new_names = sorted(set(names + [tag_key]), key=str.lower)
                 missing = [n for n in new_names if n not in self.tag_name_to_id]
                 if missing:
                     continue
@@ -3441,12 +5132,12 @@ class App(ctk.CTk):
                 self.client.scene_update(scene_id, tag_ids)
                 updates += 1
             self.batch_status.configure(
-                text=f"Batch complete: updated {updates} of {matches} matching scenes with tag '{tag_name}'"
+                text=f"Batch complete: updated {updates} of {matches} matching scenes with tag '{tag_key}'"
             )
             if self.current_scene:
                 self.reload_current_scene()
         except Exception as exc:
-            messagebox.showerror("Batch failed", str(exc))
+            messagebox.showerror(self.tr("batch_tag_op_title"), str(exc))
 
 
 if __name__ == "__main__":
