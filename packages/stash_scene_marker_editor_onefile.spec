@@ -54,7 +54,9 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    # UPX triggers aggressive AV scanning during the build; that can lock the exe and make
+    # set_exe_build_timestamp / PE checksum updates fail on Windows (RuntimeError, no attempts left).
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=False,

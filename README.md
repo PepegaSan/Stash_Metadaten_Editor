@@ -60,9 +60,15 @@ py -3 -m venv .venv
 
 ## One-file EXE (PyInstaller, Windows)
 
-Run **`build_onefile.bat`**. It installs `requirements.txt`, upgrades PyInstaller, cleans `build/` and `dist/`, then builds with:
+Run **`build_onefile.bat`**. It installs `requirements.txt`, upgrades PyInstaller, cleans `build/` and **`dist/`**, then runs PyInstaller with **`build/`** as workdir. The **finished EXE is written under `%TEMP%` first** (`pyi_stash_marker_dist_*`), then **`robocopy`** copies it into **`dist/`** (retries). That reduces `PermissionError` when PyInstaller writes the bootloader directly into the project folder while antivirus is scanning.
+
+If the **copy to `dist/`** fails or the **`.exe` disappears**, check your antivirus: **PyInstaller/fresh EXEs are often flagged**. You may need to **restore files from quarantine** or add **exclusions** for the repo folder, `%TEMP%\pyi_*`, and/or `dist\`. **Windows Defender** may still scan even if only **Avira** is configured — add exclusions in both if needed.
 
 - **Spec:** `packages/stash_scene_marker_editor_onefile.spec` (windowed one-file, no console)
+- **Launcher:** `packages/pyinstaller_launch.py` — on Windows, by default **skips** PyInstaller’s PE timestamp/checksum step so **Windows Defender** is less likely to lock the fresh `.exe` during the build (the program still runs normally). Set `PYINSTALLER_SKIP_WIN_PE_FIX=0` before the build to use stock PyInstaller (then use a Defender exclusion if needed).
+
+- **Spec:** `packages/stash_scene_marker_editor_onefile.spec` (windowed one-file, no console)
+- **Launcher:** `packages/pyinstaller_launch.py` — on Windows, by default **skips** PyInstaller’s PE timestamp/checksum step so **Windows Defender** is less likely to lock the fresh `.exe` during the build (the program still runs normally). Set `PYINSTALLER_SKIP_WIN_PE_FIX=0` before the build to use stock PyInstaller (then use a Defender exclusion if needed).
 
 The spec bundles **CustomTkinter**, **`marker_preview_player`**, **`theme_palette`**, **OpenCV** and **Pillow** via `collect_all`, plus **`UI.png`**. The main script entry is **`app.py`**.
 
@@ -72,6 +78,8 @@ Outputs:
 - `dist/backup_stash.bat` (copy from repo root; the in-app backup button runs this next to the EXE)
 
 If `backup_stash.bat` is missing beside the EXE, the app can recreate it when you use **Start backup**.
+
+**Build fails on Windows** with `copyfile` / “no more attempts left” during the EXE step: another process is locking the output (often **Defender**/**Avira** while scanning the new file, Explorer preview, or the app still running). Close any running exe, close Explorer on `dist\`, use **AV exclusions** or **quarantine restore** as above. Temp-build + copy to `dist` avoids some project-folder locks; the launcher skips PE checksum/timestamp by default; the spec disables UPX to reduce aggressive AV scanning during the build.
 
 ## Usage
 
@@ -92,6 +100,7 @@ If `backup_stash.bat` is missing beside the EXE, the app can recreate it when yo
 | `marker_preview_player.py` | Optional OpenCV player window |
 | `theme_palette.py` | Dark/light color tokens |
 | `packages/stash_scene_marker_editor_onefile.spec` | PyInstaller one-file spec |
+| `packages/pyinstaller_launch.py` | Windows-friendly PyInstaller entry (optional PE skip for AV) |
 | `build_onefile.bat` | Build script for the EXE |
 | `install.bat` / `start.bat` | Setup and launch |
 | `backup_stash.bat` | Optional DB/files ZIP helper |
