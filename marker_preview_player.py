@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 import time
 import tkinter as tk
 from tkinter import messagebox, simpledialog
@@ -56,6 +57,41 @@ _SPEED_TO_LABEL = {0.5: "0.5×", 1.0: "1×", 2.0: "2×"}
 def _snap_to_choice(v: int, choices: tuple[int, ...]) -> int:
     v = int(max(1, v))
     return min(choices, key=lambda x: abs(x - v))
+
+
+def _open_cv_video_capture(path: str) -> Any:
+    """Open ``cv2.VideoCapture`` for a single file, preferring FFmpeg/MSMF so OpenCV does not pick CV_IMAGES (image sequence), which can assert on normal paths."""
+    if cv2 is None:
+        raise RuntimeError("OpenCV is not installed")
+    p = str(path).strip()
+    apis: list[int] = []
+    ff = getattr(cv2, "CAP_FFMPEG", None)
+    if ff is not None:
+        apis.append(int(ff))
+    if sys.platform == "win32":
+        for attr in ("CAP_MSMF", "CAP_DSHOW"):
+            c = getattr(cv2, attr, None)
+            if c is not None:
+                apis.append(int(c))
+    seen: set[int] = set()
+    ordered: list[int] = []
+    for x in apis:
+        if x not in seen:
+            seen.add(x)
+            ordered.append(x)
+    for api in ordered:
+        cap = None
+        try:
+            cap = cv2.VideoCapture(p, api)
+            if cap.isOpened():
+                return cap
+        finally:
+            if cap is not None and not cap.isOpened():
+                try:
+                    cap.release()
+                except Exception:
+                    pass
+    return cv2.VideoCapture(p)
 
 
 class MarkerPreviewPlayer(ctk.CTkToplevel):
@@ -157,6 +193,15 @@ class MarkerPreviewPlayer(ctk.CTkToplevel):
             height=BTN_HEIGHT_COMPACT,
         )
         self.fs_btn.pack(side="left", padx=(0, 6))
+        self.copy_url_btn = self.app._mk_btn(
+            self._tool_row,
+            "ghost",
+            text=self._tr("marker_player_copy_url_btn"),
+            command=self._copy_scene_url_to_clipboard,
+            width=100,
+            height=BTN_HEIGHT_COMPACT,
+        )
+        self.copy_url_btn.pack(side="left", padx=(0, 6))
         self.keys_btn = self.app._mk_btn(
             self._tool_row,
             "ghost",
@@ -326,6 +371,7 @@ class MarkerPreviewPlayer(ctk.CTkToplevel):
             self.btn_pos_f,
             self.btn_pos_c,
             self.fs_btn,
+            self.copy_url_btn,
             self.keys_btn,
             self.load_btn,
             self.fine_step_menu,
@@ -417,6 +463,17 @@ class MarkerPreviewPlayer(ctk.CTkToplevel):
             parent=self,
         )
 
+    def _copy_scene_url_to_clipboard(self) -> None:
+        sid = self._player_scene_id_for_stash()
+        if not sid:
+            messagebox.showinfo(
+                self._tr("marker_player_copy_url_no_scene_title"),
+                self._tr("marker_player_copy_url_no_scene_body"),
+                parent=self,
+            )
+            return
+        self.app._copy_stash_scene_url_menu(sid)
+
     def _collect_prefs_dict(self) -> dict[str, Any]:
         return {
             "fine_step": int(self._fine_step),
@@ -439,7 +496,9 @@ class MarkerPreviewPlayer(ctk.CTkToplevel):
     def _push_prefs_immediate(self) -> None:
         d = self._collect_prefs_dict()
         d["geometry"] = self._geom_for_prefs()
-        self.app.config_marker_player = d
+        merged = dict(getattr(self.app, "config_marker_player", None) or {})
+        merged.update(d)
+        self.app.config_marker_player = merged
         self.app._flush_marker_player_config()
 
     def _schedule_prefs_flush(self) -> None:
@@ -716,13 +775,17 @@ class MarkerPreviewPlayer(ctk.CTkToplevel):
             return
 
         self._release_cap()
-        cap = cv2.VideoCapture(path)
+        path_open = self.app.apply_marker_player_path_map(path)
+        cap = _open_cv_video_capture(path_open)
         if not cap.isOpened():
-            messagebox.showerror(
-                self._tr("marker_player_open_fail_title"),
-                self._tr("marker_player_open_fail_body").format(path=path),
-                parent=self,
-            )
+            body = self._tr("marker_player_open_fail_body").format(path=path_open)
+            if path_open != path.strip():
+                body += "\n\n" + self._tr("marker_player_mapped_from").format(original=path.strip())
+            if sys.platform == "win32":
+                ps = path_open.strip()
+                if ps.startswith("/") and not ps.startswith("//"):
+                    body += self._tr("marker_player_remote_path_hint")
+            messagebox.showerror(self._tr("marker_player_open_fail_title"), body, parent=self)
             cap.release()
             return
 

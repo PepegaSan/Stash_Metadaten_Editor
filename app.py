@@ -17,8 +17,14 @@ from tkinter import ttk
 
 from theme_palette import PALETTE_DARK, PALETTE_LIGHT
 
-CONFIG_FILE = "app_config.json"
 DEFAULT_URL = "http://localhost:9999/graphql"
+
+
+def app_config_path() -> Path:
+    """Settings next to the EXE (frozen) or next to app.py (dev) so cwd does not matter."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "app_config.json"
+    return Path(__file__).resolve().parent / "app_config.json"
 
 
 def extract_stash_scene_id_from_clipboard(text: str) -> Optional[str]:
@@ -152,9 +158,18 @@ if not exist "%WORK_DIR%" (
 )
 
 echo [1/4] Copying database...
+for %%N in ("!DB_FILE!") do set "DB_BASENAME=%%~nxN"
 copy /y "!DB_FILE!" "%WORK_DIR%\" >nul
 if errorlevel 1 (
   echo ERROR: Failed to copy database.
+  pause
+  exit /b 1
+)
+if not exist "!WORK_DIR!\!DB_BASENAME!" (
+  echo ERROR: Database file is not in the work folder after copy:
+  echo   expected: !WORK_DIR!\!DB_BASENAME!
+  echo   source was: !DB_FILE!
+  echo Close Stash if the database is locked, then retry.
   pause
   exit /b 1
 )
@@ -186,19 +201,27 @@ echo.
 echo Creating ZIP...
 set "PS_WORK=%WORK_DIR%"
 set "PS_ZIP=%ZIP_FILE%"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$ProgressPreference='SilentlyContinue'; Compress-Archive -Path ($env:PS_WORK+'\*') -DestinationPath $env:PS_ZIP -CompressionLevel Optimal -Force"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "& { $ErrorActionPreference='Stop'; $work=[IO.Path]::GetFullPath($env:PS_WORK); $zip=[IO.Path]::GetFullPath($env:PS_ZIP); if(-not(Test-Path -LiteralPath $work)){ Write-Host 'Work folder missing:' $work; exit 1 }; Add-Type -AssemblyName System.IO.Compression.FileSystem; if(Test-Path -LiteralPath $zip){ Remove-Item -LiteralPath $zip -Force }; try { [System.IO.Compression.ZipFile]::CreateFromDirectory($work,$zip,[System.IO.Compression.CompressionLevel]::Optimal,$false) } catch { Write-Host $_.Exception.Message; exit 1 }; if(-not(Test-Path -LiteralPath $zip)){ Write-Host 'ZIP not created.'; exit 1 }; $len=(Get-Item -LiteralPath $zip).Length; if($len -lt 64){ Write-Host 'ZIP too small, archive likely failed.'; exit 1 }; exit 0 }"
 if errorlevel 1 (
-  echo Failed to create ZIP file.
+  echo.
+  echo ERROR: Creating the ZIP failed ^(see PowerShell message above^).
+  echo Work folder was NOT removed so you can inspect:
+  echo !WORK_DIR!
+  pause
+  exit /b 1
+)
+if not exist "!ZIP_FILE!" (
+  echo ERROR: ZIP file missing after PowerShell step.
   pause
   exit /b 1
 )
 
 echo Cleaning temporary files...
-rmdir /s /q "%WORK_DIR%" 2>nul
+rmdir /s /q "!WORK_DIR!" 2>nul
 
 echo.
 echo Backup created successfully:
-echo %ZIP_FILE%
+echo !ZIP_FILE!
 echo.
 pause
 exit /b 0
@@ -211,6 +234,8 @@ I18N = {
         "not_connected": "Nicht verbunden",
         "write_guard": "Ich habe ein aktuelles Backup erstellt (Pflicht vor Speichern)",
         "start_backup": "Backup starten",
+        "backup_info_title": "Backup: Stash-Datenordner",
+        "backup_info_body": "Das Backup-Skript braucht den Windows-Pfad zu dem Ordner, in dem die Stash-Datenbank liegt (z. B. stash-go.sqlite sowie Unterordner wie blobs, metadata …).\n\nLiegt dieser Ordner auf einem NAS: per SMB als Freigabe bereitstellen und in Windows als Netzlaufwerk (z. B. S:) oder als UNC-Pfad (\\\\Server\\Freigabe\\…) einbinden. Im Skript genau diesen für Windows erreichbaren Pfad angeben — reine Linux-Pfade vom NAS funktionieren in der Windows-Eingabeaufforderung ohne solche Einbindung nicht.",
         "tab_scenes": "Szenen",
         "tab_tags": "Tags",
         "tab_markers": "Marker",
@@ -355,6 +380,28 @@ I18N = {
         "settings_language": "Sprache",
         "settings_stash_url": "Stash GraphQL-URL",
         "settings_api_key": "API-Schlüssel",
+        "settings_player_path_section": "Marker-Player: NAS-/Serverpfade",
+        "settings_player_prefix_remote": "Pfadpräfix wie von Stash geliefert",
+        "settings_player_prefix_remote_ph": "z. B. /data/",
+        "settings_player_prefix_local": "Auf diesem PC ersetzen durch",
+        "settings_player_prefix_local_ph": "z. B. S:\\Medien oder \\\\NAS\\Freigabe",
+        "settings_player_path_hint": "Wenn Stash Linux-Pfade (Synology …) speichert und der Player auf Windows läuft: hier den Anfang des Serverpfads und den passenden lokalen Ordner eintragen (gemountete Freigabe).",
+        "settings_player_path_info_title": "Pfadpräfixe für den Marker-Player",
+        "settings_player_path_info_body": "Zwei Felder — es wird nur der Anfang des Dateipfads ersetzt, den Stash für die Videodatei meldet:\n\n• Erstes Feld («Pfadpräfix wie von Stash geliefert»): Der exakte Anfang des Pfads aus Stash, z. B. /data/… auf dem Linux-NAS.\n\n• Zweites Feld («Auf diesem PC ersetzen durch»): Wie dieselbe Datei auf deinem Windows-Rechner erreichbar ist — z. B. Laufwerk S:\\… oder UNC \\\\Server\\Freigabe\\…\n\nStash ändert den Pfad nicht; der Player ersetzt nur diesen Anfang, damit Windows die Datei öffnen kann.\n\nBeispiel:\nStash meldet: /data/film.mp4\nLokal: S:\\Medien\\film.mp4\n→ Remote: /data/\n→ Lokal: S:\\Medien\\",
+        "markers_nav_prev": "← Vorherige Szene",
+        "markers_nav_next": "Nächste Szene →",
+        "markers_nav_title": "Szene wechseln",
+        "markers_nav_no_scene": "Es ist keine Szene geladen.",
+        "markers_nav_empty_list": "Die Trefferliste unter «Szenen» ist leer. Dort eine Suche starten und eine Szene aus der Liste laden — die Reihenfolge der Liste bestimmt «vorher» und «nachher».",
+        "markers_nav_not_in_list": "Die geladene Szene steht nicht in der aktuellen Trefferliste unter «Szenen». Dort suchen und die Szene aus der Liste laden (Reihenfolge = Navigation).",
+        "markers_nav_end": "In dieser Richtung gibt es keine weitere Szene in der aktuellen Trefferliste.",
+        "markers_list_delete_hint": "In der Liste: Zeilen mit der Maus markieren, Entf oder Rücktaste löscht (mehrere möglich).",
+        "markers_delete_none_title": "Keine Auswahl",
+        "markers_delete_none_body": "Kein Marker ausgewählt. Einzeln in der Liste anklicken oder mehrere Zeilen mit der Maus markieren, dann Entf / Rücktaste oder «Löschen».",
+        "markers_delete_confirm_title": "Marker löschen",
+        "markers_delete_confirm_one": "Ausgewählten Marker wirklich löschen?",
+        "markers_delete_confirm_many": "{n} Marker wirklich löschen?",
+        "markers_delete_done": "{n} Marker gelöscht.",
         "graphql_ph": "z. B. http://localhost:9999/graphql",
         "api_key_ph": "optional",
         "stash_url_missing": "Bitte die GraphQL-URL in den Einstellungen (Zahnrad) eintragen.",
@@ -372,8 +419,11 @@ I18N = {
         "marker_player_coarse_step": "Grob:",
         "marker_player_fullscreen_btn": "Vollbild",
         "marker_player_keys_btn": "Tasten…",
+        "marker_player_copy_url_btn": "URL kopieren",
+        "marker_player_copy_url_no_scene_title": "Keine Szenen-ID",
+        "marker_player_copy_url_no_scene_body": "Trage oben eine Stash-Szenen-URL oder eine Ziffern-ID ein, oder lade eine Szene im Editor — sonst kann keine URL erzeugt werden.",
         "marker_player_keys_title": "Marker-Player: Tasten",
-        "marker_player_keys_body": "• Pfeil links/rechts: ±Feinschritt (Menü „Fein“)\n• Umschalt + Pfeil: ±Grobschritt (Menü „Grob“)\n• I: Startzeit ins Marker-Formular\n• O: Ende + Titel-Dialog (+ Primary-Tag bei neuem Marker)\n• Enter in der URL-Zeile: Video laden\n• F11: Vollbild an/aus (Esc: Vollbild aus)",
+        "marker_player_keys_body": "• Pfeil links/rechts: ±Feinschritt (Menü „Fein“)\n• Umschalt + Pfeil: ±Grobschritt (Menü „Grob“)\n• I: Startzeit ins Marker-Formular\n• O: Ende + Titel-Dialog (+ Primary-Tag bei neuem Marker)\n• Enter in der URL-Zeile: Video laden\n• F11: Vollbild an/aus (Esc: Vollbild aus)\n• „URL kopieren“: Stash-Web-URL aus der aktuellen Szenen-ID in die Zwischenablage (wie Tab Szenen)",
         "marker_player_need_video_title": "Player",
         "marker_player_need_video_body": "Bitte zuerst ein Video laden.",
         "marker_player_bad_url_title": "URL",
@@ -385,6 +435,8 @@ I18N = {
         "marker_player_load_fail_title": "Stash",
         "marker_player_open_fail_title": "Video",
         "marker_player_open_fail_body": "Konnte Datei nicht öffnen:\n{path}",
+        "marker_player_mapped_from": "Stash lieferte: {original}",
+        "marker_player_remote_path_hint": "\n\nHinweis: Der Pfad wirkt wie ein Linux-Pfad auf dem Stash-Server (z. B. Synology unter /data/…). Der Player läuft auf diesem Windows-Rechner und braucht eine hier sichtbare Datei — z. B. per SMB gemountet als Laufwerk oder UNC (\\\\Server\\Freigabe\\…). Stash speichert oft den NAS-internen Pfad; der PC muss dieselbe Datei unter einem Windows-Pfad erreichen können. Unter Einstellungen (Zahnrad) kannst du Präfix-Ersetzung für den Player eintragen.",
         "marker_player_missing_deps_title": "Fehlende Pakete",
         "marker_player_missing_deps_short": "Bitte installieren: pip install opencv-python-headless\n(Dann App neu starten.)",
         "marker_player_status_i": "Start aus Player: {t} — jetzt O drücken für Ende + Titel.",
@@ -433,6 +485,8 @@ I18N = {
         "not_connected": "Not connected",
         "write_guard": "I created a recent backup (required before write actions)",
         "start_backup": "Start backup",
+        "backup_info_title": "Backup: Stash data folder",
+        "backup_info_body": "The backup script needs the Windows path to the folder that contains the Stash database (e.g. stash-go.sqlite and subfolders such as blobs, metadata …).\n\nIf that folder lives on a NAS: share it with SMB, then connect it in Windows as a mapped drive (e.g. S:) or UNC path (\\\\server\\share\\…). Enter that reachable Windows path in the script — raw Linux paths from the NAS are not usable from Windows cmd without such a mount.",
         "tab_scenes": "Scenes",
         "tab_tags": "Tags",
         "tab_markers": "Markers",
@@ -577,6 +631,28 @@ I18N = {
         "settings_language": "Language",
         "settings_stash_url": "Stash GraphQL URL",
         "settings_api_key": "API key",
+        "settings_player_path_section": "Marker player: NAS / server paths",
+        "settings_player_prefix_remote": "Path prefix as returned by Stash",
+        "settings_player_prefix_remote_ph": "e.g. /data/",
+        "settings_player_prefix_local": "Replace with on this PC",
+        "settings_player_prefix_local_ph": "e.g. S:\\Media or \\\\NAS\\share",
+        "settings_player_path_hint": "If Stash stores Linux paths (e.g. Synology) and the player runs on Windows: set the server path prefix and the matching local folder (mounted share).",
+        "settings_player_path_info_title": "Path prefixes for the marker player",
+        "settings_player_path_info_body": "Two fields — only the start of the file path returned by Stash is rewritten:\n\n• First field (“Path prefix as returned by Stash”): the exact beginning of Stash’s path, e.g. /data/… on a Linux NAS.\n\n• Second field (“Replace with on this PC”): how the same file is reachable on this Windows machine — e.g. S:\\… or \\\\server\\share\\…\n\nStash does not change paths; the player only replaces this prefix so Windows can open the file.\n\nExample:\nStash: /data/movie.mp4\nLocal: S:\\Media\\movie.mp4\n→ Remote: /data/\n→ Local: S:\\Media\\",
+        "markers_nav_prev": "← Previous scene",
+        "markers_nav_next": "Next scene →",
+        "markers_nav_title": "Change scene",
+        "markers_nav_no_scene": "No scene is loaded.",
+        "markers_nav_empty_list": "The Scenes-tab result list is empty. Run a search there and load a scene from the list — list order defines “previous” and “next”.",
+        "markers_nav_not_in_list": "The loaded scene is not in the current Scenes-tab result list. Search there and load from the list (order = navigation).",
+        "markers_nav_end": "There is no further scene in that direction in the current result list.",
+        "markers_list_delete_hint": "In the list: drag to select lines, then Delete or Backspace (multiple ok).",
+        "markers_delete_none_title": "No selection",
+        "markers_delete_none_body": "No marker selected. Click one line in the list, or drag to select several lines, then Delete / Backspace or “Delete”.",
+        "markers_delete_confirm_title": "Delete marker(s)",
+        "markers_delete_confirm_one": "Really delete the selected marker?",
+        "markers_delete_confirm_many": "Really delete {n} markers?",
+        "markers_delete_done": "{n} marker(s) deleted.",
         "graphql_ph": "e.g. http://localhost:9999/graphql",
         "api_key_ph": "optional",
         "stash_url_missing": "Enter the GraphQL URL in Settings (gear icon).",
@@ -594,8 +670,11 @@ I18N = {
         "marker_player_coarse_step": "Coarse:",
         "marker_player_fullscreen_btn": "Fullscreen",
         "marker_player_keys_btn": "Keys…",
+        "marker_player_copy_url_btn": "Copy URL",
+        "marker_player_copy_url_no_scene_title": "No scene id",
+        "marker_player_copy_url_no_scene_body": "Enter a Stash scene URL or numeric id above, or load a scene in the editor — otherwise no URL can be built.",
         "marker_player_keys_title": "Marker player: keys",
-        "marker_player_keys_body": "• Left/Right: ± fine step (Fine menu)\n• Shift + Left/Right: ± coarse step (Coarse menu)\n• I: start time to Marker form\n• O: end + title dialog (+ primary tag for new markers)\n• Enter in URL row: load video\n• F11: toggle fullscreen (Esc: exit fullscreen)",
+        "marker_player_keys_body": "• Left/Right: ± fine step (Fine menu)\n• Shift + Left/Right: ± coarse step (Coarse menu)\n• I: start time to Marker form\n• O: end + title dialog (+ primary tag for new markers)\n• Enter in URL row: load video\n• F11: toggle fullscreen (Esc: exit fullscreen)\n• “Copy URL”: copy Stash web scene URL from the current scene id (same idea as Scenes tab)",
         "marker_player_need_video_title": "Player",
         "marker_player_need_video_body": "Load a video first.",
         "marker_player_bad_url_title": "URL",
@@ -607,6 +686,8 @@ I18N = {
         "marker_player_load_fail_title": "Stash",
         "marker_player_open_fail_title": "Video",
         "marker_player_open_fail_body": "Could not open file:\n{path}",
+        "marker_player_mapped_from": "Stash path was: {original}",
+        "marker_player_remote_path_hint": "\n\nNote: This path looks like a Linux path on the Stash host (e.g. Synology /data/...). The player runs on this Windows PC and needs a locally reachable file — mount the share (drive letter or \\\\server\\share\\...). Stash often stores the server-side path; Windows must still be able to open that file. In Settings (gear) you can set a prefix remap for the player.",
         "marker_player_missing_deps_title": "Missing packages",
         "marker_player_missing_deps_short": "Install: pip install opencv-python-headless\n(Then restart the app.)",
         "marker_player_status_i": "Start from player: {t} — press O for end + title.",
@@ -1053,12 +1134,16 @@ def mmss_to_seconds(text: str) -> float:
 class App(ctk.CTk):
     def __init__(self) -> None:
         self._themed_buttons: List[tuple[Any, str, int, Optional[int], Optional[tuple]]] = []
+        self._geom_save_after_id: Optional[str] = None
+        self._last_saved_geometry: str = ""
         self._load_config()
         self._settings_dialog = None
         self._settings_appearance_seg = None
         self._settings_inner = None
         self._settings_endpoint_entry = None
         self._settings_api_key_entry = None
+        self._settings_player_prefix_remote_entry = None
+        self._settings_player_prefix_local_entry = None
         self._settings_dialog_labels: list[tuple[ctk.CTkLabel, str]] = []
         self.lang_en_btn: Any = None
         self.lang_de_btn: Any = None
@@ -1075,7 +1160,7 @@ class App(ctk.CTk):
         self._endpoint_var = tk.StringVar(value=self.config_endpoint)
         self._api_key_var = tk.StringVar(value=self.config_api_key)
         self.title("Stash Metadaten Editor")
-        self.geometry("1260x860")
+        self._apply_window_geometry_from_config()
 
         self.client = StashClient(DEFAULT_URL, "")
         self.scene_rows: List[SceneItem] = []
@@ -1108,6 +1193,71 @@ class App(ctk.CTk):
         self._build_ui()
         self._apply_config_to_widgets()
         self._sync_palette()
+        self.protocol("WM_DELETE_WINDOW", self._on_app_close_request)
+        self.bind("<Configure>", self._on_app_configure_maybe_save_geom, add="+")
+        if getattr(self, "_config_file_was_missing", False):
+            self.after(200, self._save_initial_config_if_needed)
+
+    def _save_initial_config_if_needed(self) -> None:
+        if not getattr(self, "_config_file_was_missing", False):
+            return
+        try:
+            self._save_config(notify=False)
+        except Exception:
+            pass
+        self._config_file_was_missing = False
+
+    def _apply_window_geometry_from_config(self) -> None:
+        geo = str(getattr(self, "config_window_geometry", "") or "").strip()
+        if not geo:
+            self.geometry("1260x860")
+            return
+        try:
+            self.geometry(geo)
+        except tk.TclError:
+            self.geometry("1260x860")
+
+    def _on_app_configure_maybe_save_geom(self, event: tk.Event) -> None:
+        if event.widget is not self:
+            return
+        aid = getattr(self, "_geom_save_after_id", None)
+        if aid is not None:
+            try:
+                self.after_cancel(aid)
+            except (tk.TclError, ValueError):
+                pass
+        self._geom_save_after_id = self.after(500, self._flush_window_geometry_to_config)
+
+    def _flush_window_geometry_to_config(self) -> None:
+        self._geom_save_after_id = None
+        try:
+            if not self.winfo_exists() or not self.winfo_viewable():
+                return
+            w, h = self.winfo_width(), self.winfo_height()
+            if w < 200 or h < 200:
+                return
+            g = self.geometry().strip()
+            if g == getattr(self, "_last_saved_geometry", ""):
+                return
+            self._last_saved_geometry = g
+            self.config_window_geometry = g
+            self._save_config(notify=False)
+        except tk.TclError:
+            pass
+
+    def _on_app_close_request(self) -> None:
+        try:
+            if self.winfo_exists() and self.winfo_viewable():
+                w, h = self.winfo_width(), self.winfo_height()
+                if w >= 200 and h >= 200:
+                    self.config_window_geometry = self.geometry().strip()
+        except tk.TclError:
+            pass
+        try:
+            self._save_config(notify=False)
+        except Exception:
+            pass
+        self.destroy()
 
     def tr(self, key: str) -> str:
         lang_map = I18N.get(self.lang_code, I18N["en"])
@@ -1154,12 +1304,15 @@ class App(ctk.CTk):
     def _build_ui(self) -> None:
         self._marker_editor_target_id = None
         self._marker_list_selected_line = None
+        self._marker_list_kb_wired = False
         self._themed_buttons.clear()
         self._settings_dialog = None
         self._settings_appearance_seg = None
         self._settings_inner = None
         self._settings_endpoint_entry = None
         self._settings_api_key_entry = None
+        self._settings_player_prefix_remote_entry = None
+        self._settings_player_prefix_local_entry = None
         self._settings_dialog_labels.clear()
         self.lang_en_btn = None
         self.lang_de_btn = None
@@ -1256,8 +1409,8 @@ class App(ctk.CTk):
         self._nav_btns: dict[str, ctk.CTkButton] = {}
         nav_items = [
             ("scenes", self.tr("tab_scenes")),
-            ("tags", self.tr("tab_tags")),
             ("markers", self.tr("tab_markers")),
+            ("tags", self.tr("tab_tags")),
             ("batch", self.tr("tab_batch")),
         ]
         first_nav = True
@@ -1314,7 +1467,14 @@ class App(ctk.CTk):
             text=self.tr("start_backup"),
             command=self.start_backup_script,
             width=160,
-        ).grid(row=0, column=1, sticky="e", padx=4, pady=4)
+        ).grid(row=0, column=1, sticky="e", padx=(4, 2), pady=4)
+        self._mk_btn(
+            guard_row,
+            "ghost",
+            text="(I)",
+            width=36,
+            command=self._show_backup_data_folder_info,
+        ).grid(row=0, column=2, sticky="e", padx=(0, 4), pady=4)
 
         self._view_area = ctk.CTkFrame(self._content, fg_color="transparent")
         self._view_area.grid(row=1, column=0, sticky="nsew", padx=0, pady=(0, 8))
@@ -1327,16 +1487,16 @@ class App(ctk.CTk):
         self.page_batch = ctk.CTkFrame(self._view_area, fg_color="transparent")
         self._pages = {
             "scenes": self.page_scenes,
-            "tags": self.page_tags,
             "markers": self.page_markers,
+            "tags": self.page_tags,
             "batch": self.page_batch,
         }
         for fr in self._pages.values():
             fr.grid_columnconfigure(0, weight=1)
 
         self._build_page_scenes(self.page_scenes)
-        self._build_page_tags(self.page_tags)
         self._build_page_markers(self.page_markers)
+        self._build_page_tags(self.page_tags)
         self._build_page_batch(self.page_batch)
         self._set_nav(self._active_nav)
         if not getattr(self, "_tags_ctrl_s_bound", False):
@@ -1528,6 +1688,8 @@ class App(ctk.CTk):
         self._settings_inner = None
         self._settings_endpoint_entry = None
         self._settings_api_key_entry = None
+        self._settings_player_prefix_remote_entry = None
+        self._settings_player_prefix_local_entry = None
         self._settings_dialog_labels.clear()
         self.lang_en_btn = None
         self.lang_de_btn = None
@@ -1548,6 +1710,17 @@ class App(ctk.CTk):
                     self._api_key_var.set(w_ak.get())
             except tk.TclError:
                 pass
+        w_pr = getattr(self, "_settings_player_prefix_remote_entry", None)
+        w_pl = getattr(self, "_settings_player_prefix_local_entry", None)
+        if w_pr is not None and w_pl is not None:
+            try:
+                if w_pr.winfo_exists() and w_pl.winfo_exists():
+                    mp = dict(getattr(self, "config_marker_player", None) or {})
+                    mp["path_prefix_remote"] = w_pr.get().strip()
+                    mp["path_prefix_local"] = w_pl.get().strip()
+                    self.config_marker_player = mp
+            except tk.TclError:
+                pass
 
     def _populate_settings_entries_from_vars(self) -> None:
         w_ep = getattr(self, "_settings_endpoint_entry", None)
@@ -1564,6 +1737,23 @@ class App(ctk.CTk):
                 if w_ak.winfo_exists():
                     w_ak.delete(0, "end")
                     w_ak.insert(0, self._api_key_var.get())
+            except tk.TclError:
+                pass
+        w_pr = getattr(self, "_settings_player_prefix_remote_entry", None)
+        w_pl = getattr(self, "_settings_player_prefix_local_entry", None)
+        mp = dict(getattr(self, "config_marker_player", None) or {})
+        if w_pr is not None:
+            try:
+                if w_pr.winfo_exists():
+                    w_pr.delete(0, "end")
+                    w_pr.insert(0, str(mp.get("path_prefix_remote", "") or ""))
+            except tk.TclError:
+                pass
+        if w_pl is not None:
+            try:
+                if w_pl.winfo_exists():
+                    w_pl.delete(0, "end")
+                    w_pl.insert(0, str(mp.get("path_prefix_local", "") or ""))
             except tk.TclError:
                 pass
 
@@ -1606,7 +1796,12 @@ class App(ctk.CTk):
                     lbl.configure(text_color=p[key])
             except tk.TclError:
                 pass
-        for name in ("_settings_endpoint_entry", "_settings_api_key_entry"):
+        for name in (
+            "_settings_endpoint_entry",
+            "_settings_api_key_entry",
+            "_settings_player_prefix_remote_entry",
+            "_settings_player_prefix_local_entry",
+        ):
             w = getattr(self, name, None)
             if w is not None:
                 try:
@@ -1635,8 +1830,8 @@ class App(ctk.CTk):
         p = self._pal
         self._settings_dialog = ctk.CTkToplevel(self)
         self._settings_dialog.title(self.tr("settings_title"))
-        self._settings_dialog.geometry("520x420")
-        self._settings_dialog.minsize(460, 380)
+        self._settings_dialog.geometry("520x560")
+        self._settings_dialog.minsize(460, 480)
         self._settings_dialog.transient(self)
         self._settings_dialog.configure(fg_color=p["bg"])
         self._settings_dialog.protocol("WM_DELETE_WINDOW", self._close_settings_dialog)
@@ -1719,6 +1914,76 @@ class App(ctk.CTk):
         self._settings_api_key_entry.grid(row=r, column=0, sticky="ew", pady=(0, 16))
         self._style_entry(self._settings_api_key_entry)
         r += 1
+
+        sec_path_map = ctk.CTkFrame(self._settings_inner, fg_color="transparent")
+        sec_path_map.grid(row=r, column=0, sticky="ew", pady=(8, 4))
+        sec_path_map.grid_columnconfigure(0, weight=1)
+        lab_pp = ctk.CTkLabel(
+            sec_path_map,
+            text=self.tr("settings_player_path_section"),
+            font=FONT_SECTION,
+            text_color=p["text"],
+            fg_color="transparent",
+        )
+        self._settings_dialog_labels.append((lab_pp, "text"))
+        lab_pp.grid(row=0, column=0, sticky="w")
+        self._mk_btn(
+            sec_path_map,
+            "ghost",
+            text="(I)",
+            width=36,
+            command=self._show_settings_player_path_info,
+        ).grid(row=0, column=1, sticky="e", padx=(8, 0))
+        r += 1
+        pr_lbl = ctk.CTkLabel(
+            self._settings_inner,
+            text=self.tr("settings_player_prefix_remote"),
+            font=FONT_UI_SM,
+            text_color=p["muted"],
+            fg_color="transparent",
+        )
+        self._settings_dialog_labels.append((pr_lbl, "muted"))
+        pr_lbl.grid(row=r, column=0, sticky="w", pady=(0, 2))
+        r += 1
+        self._settings_player_prefix_remote_entry = ctk.CTkEntry(
+            self._settings_inner,
+            placeholder_text=self.tr("settings_player_prefix_remote_ph"),
+            height=36,
+        )
+        self._settings_player_prefix_remote_entry.grid(row=r, column=0, sticky="ew", pady=(0, 8))
+        self._style_entry(self._settings_player_prefix_remote_entry)
+        r += 1
+        pl_lbl = ctk.CTkLabel(
+            self._settings_inner,
+            text=self.tr("settings_player_prefix_local"),
+            font=FONT_UI_SM,
+            text_color=p["muted"],
+            fg_color="transparent",
+        )
+        self._settings_dialog_labels.append((pl_lbl, "muted"))
+        pl_lbl.grid(row=r, column=0, sticky="w", pady=(0, 2))
+        r += 1
+        self._settings_player_prefix_local_entry = ctk.CTkEntry(
+            self._settings_inner,
+            placeholder_text=self.tr("settings_player_prefix_local_ph"),
+            height=36,
+        )
+        self._settings_player_prefix_local_entry.grid(row=r, column=0, sticky="ew", pady=(0, 6))
+        self._style_entry(self._settings_player_prefix_local_entry)
+        r += 1
+        ph_lab = ctk.CTkLabel(
+            self._settings_inner,
+            text=self.tr("settings_player_path_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=460,
+        )
+        self._settings_dialog_labels.append((ph_lab, "muted"))
+        ph_lab.grid(row=r, column=0, sticky="ew", pady=(0, 12))
+        r += 1
+
         self._populate_settings_entries_from_vars()
 
         btn_row = ctk.CTkFrame(self._settings_inner, fg_color="transparent")
@@ -1739,6 +2004,9 @@ class App(ctk.CTk):
 
         self._settings_dialog.after(80, self._settings_dialog_focus_first)
         self._settings_dialog.after(120, self._settings_dialog_redraw_placeholders)
+
+    def _show_settings_player_path_info(self) -> None:
+        messagebox.showinfo(self.tr("settings_player_path_info_title"), self.tr("settings_player_path_info_body"))
 
     def _settings_dialog_redraw_placeholders(self) -> None:
         for w in (getattr(self, "_settings_endpoint_entry", None), getattr(self, "_settings_api_key_entry", None)):
@@ -2020,6 +2288,7 @@ class App(ctk.CTk):
         if line is None or line < 1:
             return
         try:
+            inner.tag_remove(tk.SEL, "1.0", "end")
             inner.tag_add("marker_sel", f"{line}.0", f"{line}.end")
         except tk.TclError:
             pass
@@ -2046,6 +2315,7 @@ class App(ctk.CTk):
             ("markers_scene_context_label", "text"),
             ("tags_no_scene_hint", "muted"),
             ("markers_no_scene_hint", "muted"),
+            ("markers_list_kb_hint", "muted"),
             ("markers_dirty_badge", "gold"),
             ("tags_esc_hint", "muted"),
             ("tags_unknown_hint", "muted"),
@@ -2470,7 +2740,7 @@ class App(ctk.CTk):
         left = ctk.CTkFrame(tab, fg_color="transparent")
         left.grid(row=0, column=0, rowspan=1, sticky="nsew", padx=8, pady=8)
         left.grid_columnconfigure(0, weight=1)
-        left.grid_rowconfigure(3, weight=1)
+        left.grid_rowconfigure(4, weight=1)
 
         self.markers_scene_context_label = ctk.CTkLabel(
             left,
@@ -2503,8 +2773,20 @@ class App(ctk.CTk):
         self._mk_btn(marker_top_btns, "ghost_player", text=self.tr("marker_player_btn"), command=self.open_marker_preview_player).grid(
             row=0, column=1, sticky="ew", padx=(4, 0), pady=0
         )
+        self._mk_btn(
+            marker_top_btns,
+            "ghost",
+            text=self.tr("markers_nav_prev"),
+            command=lambda: self._markers_nav_adjacent_scene(-1),
+        ).grid(row=1, column=0, sticky="ew", padx=(0, 4), pady=(8, 0))
+        self._mk_btn(
+            marker_top_btns,
+            "ghost",
+            text=self.tr("markers_nav_next"),
+            command=lambda: self._markers_nav_adjacent_scene(1),
+        ).grid(row=1, column=1, sticky="ew", padx=(4, 0), pady=(8, 0))
         markers_tool_row = ctk.CTkFrame(marker_top_btns, fg_color="transparent")
-        markers_tool_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        markers_tool_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
         markers_tool_row.grid_columnconfigure(0, weight=1)
         self.markers_autoload_checkbox = ctk.CTkCheckBox(
             markers_tool_row,
@@ -2525,11 +2807,21 @@ class App(ctk.CTk):
         self.markers_dirty_badge.grid(row=0, column=1, sticky="e", padx=(8, 0), pady=0)
         self.markers_dirty_badge.grid_remove()
 
+        self.markers_list_kb_hint = ctk.CTkLabel(
+            left,
+            text=self.tr("markers_list_delete_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=520,
+        )
+        self.markers_list_kb_hint.grid(row=3, column=0, sticky="ew", padx=8, pady=(0, 2))
+
         self.marker_list_text = ctk.CTkTextbox(left)
-        self.marker_list_text.grid(row=3, column=0, sticky="nsew", padx=8, pady=(0, 8))
-        self.marker_list_text.configure(state="disabled")
+        self.marker_list_text.grid(row=4, column=0, sticky="nsew", padx=8, pady=(0, 8))
+        self.marker_list_text.configure(state="normal")
         self._style_textbox(self.marker_list_text)
-        self.marker_list_text.bind("<ButtonRelease-1>", self.on_marker_list_click)
 
         right = ctk.CTkFrame(tab, fg_color="transparent")
         right.grid(row=0, column=1, rowspan=1, sticky="nsew", padx=8, pady=8)
@@ -2863,8 +3155,10 @@ class App(ctk.CTk):
         self.batch_status.grid(row=4, column=0, sticky="w", padx=10, pady=(0, 8))
 
     def _load_config(self) -> None:
+        path = app_config_path()
+        self._config_file_was_missing = not path.is_file()
         try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
         except Exception:
             cfg = {}
@@ -2886,11 +3180,19 @@ class App(ctk.CTk):
             self.config_batch_scope_selected_only = True
         _mp = cfg.get("marker_player")
         self.config_marker_player: Dict[str, Any] = dict(_mp) if isinstance(_mp, dict) else {}
+        self.config_window_geometry = str(cfg.get("window_geometry", "") or "").strip()
 
     def _flush_marker_player_config(self) -> None:
         """Merge ``config_marker_player`` into ``app_config.json`` (keeps other keys)."""
+        path = app_config_path()
+        if not path.is_file():
+            try:
+                self._save_config(notify=False)
+            except Exception:
+                pass
+            return
         try:
-            with open(CONFIG_FILE, "r", encoding="utf-8") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
         except Exception:
             cfg = {}
@@ -2900,7 +3202,7 @@ class App(ctk.CTk):
             mp.update(incoming)
         cfg["marker_player"] = mp
         try:
-            with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 json.dump(cfg, f, indent=2, ensure_ascii=False)
         except Exception:
             pass
@@ -2997,6 +3299,15 @@ class App(ctk.CTk):
             except tk.TclError:
                 pass
         self.config_batch_scope_selected_only = batch_scope_sel
+        win_geo = str(getattr(self, "config_window_geometry", "") or "").strip()
+        try:
+            if self.winfo_exists() and self.winfo_viewable():
+                w, h = self.winfo_width(), self.winfo_height()
+                if w >= 200 and h >= 200:
+                    win_geo = self.geometry().strip()
+                    self.config_window_geometry = win_geo
+        except tk.TclError:
+            pass
         cfg = {
             "endpoint": self._endpoint_var.get().strip(),
             "api_key": self._api_key_var.get().strip(),
@@ -3008,8 +3319,9 @@ class App(ctk.CTk):
             "last_batch_keyword": last_batch_kw,
             "batch_scope_selected_only": batch_scope_sel,
             "marker_player": dict(getattr(self, "config_marker_player", {}) or {}),
+            "window_geometry": win_geo,
         }
-        with open(CONFIG_FILE, "w", encoding="utf-8") as f:
+        with open(app_config_path(), "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2, ensure_ascii=False)
         if notify:
             self.status_var.set(self.tr("settings_saved"))
@@ -3074,6 +3386,9 @@ class App(ctk.CTk):
             subprocess.Popen(["cmd", "/c", "start", "", str(script)])
         except Exception as exc:
             messagebox.showerror("Failed to start backup", str(exc))
+
+    def _show_backup_data_folder_info(self) -> None:
+        messagebox.showinfo(self.tr("backup_info_title"), self.tr("backup_info_body"))
 
     def _resolve_backup_script_path(self) -> Path:
         if getattr(sys, "frozen", False):
@@ -3252,6 +3567,7 @@ class App(ctk.CTk):
         self._refresh_markers_scene_context_ui()
         self._refresh_markers_dirty_ui()
         self._wire_marker_form_dirty_tracking()
+        self.after(0, self._wire_marker_list_interactions)
 
     def _wire_marker_form_dirty_tracking(self) -> None:
         if getattr(self, "_markers_dirty_wired", False):
@@ -3626,6 +3942,26 @@ class App(ctk.CTk):
             return
         self._clipboard_set(url)
 
+    def apply_marker_player_path_map(self, path: str) -> str:
+        """If settings define a Stash-side prefix (e.g. /data/) and a local root, rewrite the path for OpenCV on this machine."""
+        raw = (path or "").strip()
+        if not raw:
+            return raw
+        mp = getattr(self, "config_marker_player", None) or {}
+        pre = str(mp.get("path_prefix_remote", "") or "").strip()
+        loc = str(mp.get("path_prefix_local", "") or "").strip()
+        if not pre or not loc:
+            return raw
+        if not raw.startswith(pre):
+            return raw
+        suffix = raw[len(pre) :].lstrip("/")
+        loc_base = loc.rstrip("/\\")
+        if not suffix:
+            return str(os.path.normpath(loc_base))
+        if os.name == "nt":
+            suffix = suffix.replace("/", "\\")
+        return str(os.path.normpath(os.path.join(loc_base, suffix)))
+
     def load_scene_from_clipboard(self) -> None:
         try:
             raw = self.clipboard_get()
@@ -3636,6 +3972,31 @@ class App(ctk.CTk):
         if not sid:
             messagebox.showwarning(self.tr("clipboard_invalid_title"), self.tr("clipboard_invalid_body"))
             return
+        self.scene_id_entry.delete(0, "end")
+        self.scene_id_entry.insert(0, sid)
+        self.load_scene_by_id()
+
+    def _markers_nav_adjacent_scene(self, delta: int) -> None:
+        cs = getattr(self, "current_scene", None) or {}
+        cur = str(cs.get("id", "") or "").strip()
+        if not cur:
+            messagebox.showinfo(self.tr("markers_nav_title"), self.tr("markers_nav_no_scene"))
+            return
+        rows = getattr(self, "scene_rows", None) or []
+        if not rows:
+            messagebox.showinfo(self.tr("markers_nav_title"), self.tr("markers_nav_empty_list"))
+            return
+        ids = [str(r.scene_id).strip() for r in rows]
+        try:
+            idx = ids.index(cur)
+        except ValueError:
+            messagebox.showinfo(self.tr("markers_nav_title"), self.tr("markers_nav_not_in_list"))
+            return
+        j = idx + int(delta)
+        if j < 0 or j >= len(ids):
+            messagebox.showinfo(self.tr("markers_nav_title"), self.tr("markers_nav_end"))
+            return
+        sid = ids[j]
         self.scene_id_entry.delete(0, "end")
         self.scene_id_entry.insert(0, sid)
         self.load_scene_by_id()
@@ -3683,6 +4044,110 @@ class App(ctk.CTk):
             inner.bind("<Double-Button-1>", self.on_scene_list_double)
             inner.bind("<KeyPress>", self._on_scene_list_key_press)
             inner.bind("<<Paste>>", lambda _e: "break")
+
+    def _wire_marker_list_interactions(self, attempt: int = 0) -> None:
+        if getattr(self, "_marker_list_kb_wired", False):
+            return
+        try:
+            self.update_idletasks()
+        except tk.TclError:
+            pass
+        inner = self._marker_list_inner()
+        if inner is None:
+            if attempt < 25:
+                self.after(50, lambda n=attempt + 1: self._wire_marker_list_interactions(n))
+            return
+        inner.bind("<ButtonRelease-1>", self.on_marker_list_click)
+        inner.bind("<KeyPress>", self._on_marker_list_key_press)
+        inner.bind("<<Paste>>", lambda _e: "break")
+        inner.bind("<<Cut>>", lambda _e: "break")
+        self._marker_list_kb_wired = True
+        self._configure_scene_list_pointer_cursor()
+
+    def _marker_list_marker_lines_in_selection(self, inner: tk.Text) -> List[int]:
+        try:
+            if not inner.tag_ranges(tk.SEL):
+                return []
+            a = inner.index(tk.SEL_FIRST)
+            b = inner.index(tk.SEL_LAST)
+        except tk.TclError:
+            return []
+        la = int(str(a).split(".", 1)[0])
+        lb = int(str(b).split(".", 1)[0])
+        if la > lb:
+            la, lb = lb, la
+        mto = getattr(self, "marker_line_to_option", None) or {}
+        return [ln for ln in range(la, lb + 1) if mto.get(ln)]
+
+    def _marker_ids_from_line_numbers(self, line_nos: List[int]) -> List[str]:
+        out: List[str] = []
+        seen: set[str] = set()
+        mto = getattr(self, "marker_line_to_option", None) or {}
+        moti = getattr(self, "marker_option_to_id", None) or {}
+        for ln in line_nos:
+            opt = mto.get(ln)
+            if not opt:
+                continue
+            mid = str(moti.get(opt, "")).strip()
+            if mid and mid not in seen:
+                seen.add(mid)
+                out.append(mid)
+        return out
+
+    def _marker_ids_from_list_selection(self, inner: tk.Text) -> List[str]:
+        out: List[str] = []
+        seen: set[str] = set()
+        moti = getattr(self, "marker_option_to_id", None) or {}
+        mto = getattr(self, "marker_line_to_option", None) or {}
+        for ln in self._marker_list_marker_lines_in_selection(inner):
+            opt = mto.get(ln)
+            if not opt:
+                continue
+            mid = str(moti.get(opt, "")).strip()
+            if mid and mid not in seen:
+                seen.add(mid)
+                out.append(mid)
+        return out
+
+    def _marker_ids_targeted_for_delete(self) -> List[str]:
+        bulk = getattr(self, "_marker_list_bulk_delete_ids", None) or []
+        if bulk:
+            return list(bulk)
+        inner = self._marker_list_inner()
+        if inner is not None:
+            try:
+                ids = self._marker_ids_from_list_selection(inner)
+            except tk.TclError:
+                ids = []
+            if ids:
+                return ids
+        ln = getattr(self, "_marker_list_selected_line", None)
+        mto = getattr(self, "marker_line_to_option", None) or {}
+        moti = getattr(self, "marker_option_to_id", None) or {}
+        if ln is not None:
+            opt = mto.get(ln)
+            if opt:
+                mid = str(moti.get(opt, "")).strip()
+                if mid:
+                    return [mid]
+        eid = self.marker_editor_selected_marker_id()
+        if eid:
+            return [eid]
+        return []
+
+    def _on_marker_list_key_press(self, event: tk.Event) -> Optional[str]:
+        if event.keysym in ("Delete", "KP_Delete", "BackSpace"):
+            self.delete_selected_marker()
+            return "break"
+        if event.keysym in ("Up", "Down", "Left", "Right", "Home", "End", "Next", "Prior"):
+            return None
+        if event.keysym in ("Tab", "ISO_Left_Tab", "Escape"):
+            return None
+        state = int(getattr(event, "state", 0) or 0)
+        ctrl = (state & 0x0004) != 0
+        if ctrl and event.keysym and str(event.keysym).lower() in ("c", "a", "insert"):
+            return None
+        return "break"
 
     def on_scene_list_context_menu(self, event: tk.Event) -> Optional[str]:
         inner = self._scene_list_inner()
@@ -4334,6 +4799,7 @@ class App(ctk.CTk):
 
         options: List[str] = []
         self._marker_list_last_clicked_option = None
+        self._marker_list_bulk_delete_ids = None
         self.marker_option_to_id = {}
         for idx, marker in enumerate(markers, start=1):
             marker_id = str(marker.get("id", ""))
@@ -4361,26 +4827,56 @@ class App(ctk.CTk):
                 self.marker_line_to_option[idx + 1] = options[idx]
         for line in self._marker_lines(markers):
             self.marker_list_text.insert("end", line + "\n")
-        self.marker_list_text.configure(state="disabled")
+        self.marker_list_text.configure(state="normal")
         self._configure_scene_list_pointer_cursor()
         self.marker_status.configure(text=f"{len(markers)} markers loaded")
         self._markers_mark_clean_snapshot()
         self._refresh_markers_dirty_ui()
 
     def on_marker_list_click(self, event: Any) -> None:
-        try:
-            index = self.marker_list_text.index(f"@{event.x},{event.y}")
-            line = int(str(index).split(".", 1)[0])
-        except Exception:
+        inner = self._marker_list_inner()
+        if inner is None:
             return
-        option = self.marker_line_to_option.get(line, "")
+
+        def _line_from_xy() -> Optional[int]:
+            try:
+                index = inner.index(f"@{event.x},{event.y}")
+                return int(str(index).split(".", 1)[0])
+            except Exception:
+                return None
+
+        try:
+            mlines = self._marker_list_marker_lines_in_selection(inner)
+        except tk.TclError:
+            mlines = []
+
+        if len(mlines) > 1:
+            self._set_marker_list_selection_line(None)
+            self._marker_list_last_clicked_option = None
+            self.new_marker_form()
+            self._marker_list_bulk_delete_ids = self._marker_ids_from_line_numbers(mlines)
+            try:
+                inner.focus_set()
+            except tk.TclError:
+                pass
+            return
+
+        if len(mlines) == 1:
+            line = mlines[0]
+        else:
+            line = _line_from_xy()
+            if line is None:
+                return
+
+        option = (getattr(self, "marker_line_to_option", None) or {}).get(line, "")
         if not option:
             return
+        self._marker_list_bulk_delete_ids = None
         last = getattr(self, "_marker_list_last_clicked_option", None)
         cur_id = self.marker_editor_selected_marker_id()
         if last == option and cur_id:
             try:
-                mid = str(self.marker_option_to_id.get(option, "")).strip()
+                mid = str((getattr(self, "marker_option_to_id", None) or {}).get(option, "")).strip()
             except Exception:
                 mid = ""
             if mid and mid == cur_id:
@@ -4390,6 +4886,10 @@ class App(ctk.CTk):
         self._marker_list_last_clicked_option = option
         self.marker_selector.set(option)
         self.on_select_marker(option)
+        try:
+            inner.focus_set()
+        except tk.TclError:
+            pass
 
     def _find_marker_by_id(self, marker_id: str) -> Optional[Dict[str, Any]]:
         if not self.current_scene:
@@ -4433,6 +4933,7 @@ class App(ctk.CTk):
             pass
 
     def on_select_marker(self, option: str) -> None:
+        self._marker_list_bulk_delete_ids = None
         ph = self.tr("select_marker")
         o = (option or "").strip()
         if not o or o == ph:
@@ -4467,6 +4968,7 @@ class App(ctk.CTk):
     def new_marker_form(self) -> None:
         self._marker_editor_target_id = None
         self._marker_list_last_clicked_option = None
+        self._marker_list_bulk_delete_ids = None
         self._set_marker_list_selection_line(None)
         ph = self.tr("select_marker")
         try:
@@ -4730,18 +5232,26 @@ class App(ctk.CTk):
     def delete_selected_marker(self) -> None:
         if not self._is_write_enabled():
             return
-        marker_id = self.marker_editor_selected_marker_id()
-        if not marker_id:
-            messagebox.showwarning("No selection", "Please select a marker first.")
+        ids = self._marker_ids_targeted_for_delete()
+        if not ids:
+            messagebox.showwarning(self.tr("markers_delete_none_title"), self.tr("markers_delete_none_body"))
             return
-        if not messagebox.askyesno("Delete marker", "Delete selected marker?"):
+        if len(ids) == 1:
+            ok = messagebox.askyesno(self.tr("markers_delete_confirm_title"), self.tr("markers_delete_confirm_one"))
+        else:
+            ok = messagebox.askyesno(
+                self.tr("markers_delete_confirm_title"),
+                self.tr("markers_delete_confirm_many").format(n=len(ids)),
+            )
+        if not ok:
             return
         try:
-            self.client.delete_marker(marker_id)
-            self.marker_status.configure(text="Marker deleted")
+            for mid in ids:
+                self.client.delete_marker(mid)
+            self.marker_status.configure(text=self.tr("markers_delete_done").format(n=len(ids)))
             self.reload_current_scene()
         except Exception as exc:
-            messagebox.showerror("Failed to delete marker", str(exc))
+            messagebox.showerror(self.tr("markers_delete_confirm_title"), str(exc))
 
     def _normalize_scene_tag_names(self, tags: Any) -> List[str]:
         names: List[str] = []

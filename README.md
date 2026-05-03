@@ -2,7 +2,7 @@
 
 Desktop GUI (CustomTkinter) for editing Stash **scene tags** and **scene markers** via the GraphQL API.
 
-**Clone:** use your GitHub repository URL (fork or upstream) after publishing.
+**Clone:** `git clone <your-repo-url>` (replace with your fork or mirror; no personal paths required).
 
 ## Screenshot
 
