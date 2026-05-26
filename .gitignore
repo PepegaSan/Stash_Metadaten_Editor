@@ -10,3 +10,4 @@ dist/
 .cursor/
 Thumbs.db
 .DS_Store
+*.exe
