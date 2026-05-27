@@ -314,6 +314,19 @@ I18N = {
         "editors_discard_reload_both": "Tag-Liste und Marker-Formular wurden geändert. Mit den Daten aus Stash überschreiben?",
         "scene_editor_discard_title": "Ungespeicherte Änderungen",
         "markers_dirty_badge": "Marker ungespeichert",
+        "markers_section_scene": "Szene",
+        "markers_section_list": "Marker in dieser Szene",
+        "markers_section_edit": "Marker bearbeiten",
+        "markers_section_xfer": "Marker kopieren",
+        "markers_count": "{n} Marker",
+        "markers_count_zero": "Keine Marker geladen",
+        "markers_go_scenes_tab": "Tab Szenen",
+        "markers_field_select": "Auswahl",
+        "markers_field_title": "Titel",
+        "markers_field_start": "Start",
+        "markers_field_end": "Ende",
+        "markers_field_tag": "Primary-Tag",
+        "markers_list_double_hint": "Doppelklick: Marker im Player ab Startzeit anzeigen (Player wird bei Bedarf ge\u00f6ffnet).",
         "context_open_markers_tab": "Im Marker-Tab öffnen",
         "tags_dirty_badge": "Ungespeichert",
         "tags_discard_title": "Tag-Editor",
@@ -604,6 +617,19 @@ I18N = {
         "editors_discard_reload_both": "Tags and the marker form were edited. Overwrite with data from Stash?",
         "scene_editor_discard_title": "Unsaved changes",
         "markers_dirty_badge": "Unsaved markers",
+        "markers_section_scene": "Scene",
+        "markers_section_list": "Markers in this scene",
+        "markers_section_edit": "Edit marker",
+        "markers_section_xfer": "Copy markers",
+        "markers_count": "{n} markers",
+        "markers_count_zero": "No markers loaded",
+        "markers_go_scenes_tab": "Scenes tab",
+        "markers_field_select": "Selection",
+        "markers_field_title": "Title",
+        "markers_field_start": "Start",
+        "markers_field_end": "End",
+        "markers_field_tag": "Primary tag",
+        "markers_list_double_hint": "Double-click: show marker at start time in the player (opens player if needed).",
         "context_open_markers_tab": "Open in Markers tab",
         "tags_dirty_badge": "Unsaved",
         "tags_discard_title": "Tag editor",
@@ -2505,6 +2531,8 @@ class App(ctk.CTk):
         self._restyle_status_labels()
         if hasattr(self, "batch_results_frame"):
             self.batch_results_frame.configure(fg_color=p["panel_elev"], border_color=p["border"])
+        if hasattr(self, "markers_list_frame"):
+            self.markers_list_frame.configure(fg_color=p["panel_elev"], border_color=p["border"])
         for name in (
             "scenes_search_card",
             "scenes_results_card",
@@ -2521,6 +2549,11 @@ class App(ctk.CTk):
             "cleanup_clamp_list_card",
             "cleanup_delete_card",
             "cleanup_delete_list_card",
+            "markers_scene_card",
+            "markers_list_card",
+            "markers_list_frame",
+            "markers_edit_card",
+            "markers_xfer_card",
         ):
             w = getattr(self, name, None)
             if w is not None:
@@ -2639,6 +2672,8 @@ class App(ctk.CTk):
             ("markers_scene_context_label", "text"),
             ("markers_no_scene_hint", "muted"),
             ("markers_list_kb_hint", "muted"),
+            ("markers_list_double_hint", "muted"),
+            ("markers_count_label", "muted"),
             ("markers_dirty_badge", "gold"),
             ("marker_status", "muted"),
             ("xfer_duration_label", "muted"),
@@ -2850,12 +2885,25 @@ class App(ctk.CTk):
         tab.grid_rowconfigure(0, weight=1)
 
         left = ctk.CTkFrame(tab, fg_color="transparent")
-        left.grid(row=0, column=0, rowspan=1, sticky="nsew", padx=8, pady=8)
+        left.grid(row=0, column=0, sticky="nsew", padx=8, pady=8)
         left.grid_columnconfigure(0, weight=1)
-        left.grid_rowconfigure(4, weight=1)
+        left.grid_rowconfigure(1, weight=1)
+
+        # ── Karte: Szene ──
+        self.markers_scene_card = ctk.CTkFrame(
+            left, fg_color=p["panel_elev"], corner_radius=10,
+            border_width=1, border_color=p["border"],
+        )
+        self.markers_scene_card.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+        self.markers_scene_card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            self.markers_scene_card, text=self.tr("markers_section_scene"),
+            font=FONT_SECTION, text_color=p["text"], fg_color="transparent",
+        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 4))
 
         self.markers_scene_context_label = ctk.CTkLabel(
-            left,
+            self.markers_scene_card,
             text="",
             font=FONT_UI,
             text_color=p["text"],
@@ -2863,10 +2911,10 @@ class App(ctk.CTk):
             justify="left",
             wraplength=520,
         )
-        self.markers_scene_context_label.grid(row=0, column=0, sticky="ew", padx=8, pady=(8, 2))
+        self.markers_scene_context_label.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 2))
 
         self.markers_no_scene_hint = ctk.CTkLabel(
-            left,
+            self.markers_scene_card,
             text=self.tr("markers_no_scene_hint"),
             font=FONT_HINT,
             text_color=p["muted"],
@@ -2874,31 +2922,37 @@ class App(ctk.CTk):
             justify="left",
             wraplength=520,
         )
-        self.markers_no_scene_hint.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 4))
+        self.markers_no_scene_hint.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 6))
 
-        marker_top_btns = ctk.CTkFrame(left, fg_color="transparent")
-        marker_top_btns.grid(row=2, column=0, sticky="ew", padx=8, pady=4)
-        marker_top_btns.grid_columnconfigure((0, 1), weight=1)
-        self._mk_btn(marker_top_btns, "primary", text=self.tr("load_markers_scene"), command=self.load_markers_from_scene).grid(
-            row=0, column=0, sticky="ew", padx=(0, 4), pady=0
-        )
-        self._mk_btn(marker_top_btns, "ghost_player", text=self.tr("marker_player_btn"), command=self.open_marker_preview_player).grid(
-            row=0, column=1, sticky="ew", padx=(4, 0), pady=0
-        )
+        marker_top_btns = ctk.CTkFrame(self.markers_scene_card, fg_color="transparent")
+        marker_top_btns.grid(row=3, column=0, sticky="ew", padx=8, pady=(0, 4))
+        marker_top_btns.grid_columnconfigure((0, 1, 2, 3), weight=1)
         self._mk_btn(
-            marker_top_btns,
-            "ghost",
-            text=self.tr("markers_nav_prev"),
+            marker_top_btns, "primary", text=self.tr("load_markers_scene"),
+            command=self.load_markers_from_scene,
+        ).grid(row=0, column=0, sticky="ew", padx=(0, 4), pady=0)
+        self._mk_btn(
+            marker_top_btns, "ghost_player", text=self.tr("marker_player_btn"),
+            command=self.open_marker_preview_player,
+        ).grid(row=0, column=1, sticky="ew", padx=(0, 4), pady=0)
+        self._mk_btn(
+            marker_top_btns, "ghost", text=self.tr("markers_nav_prev"),
             command=lambda: self._markers_nav_adjacent_scene(-1),
-        ).grid(row=1, column=0, sticky="ew", padx=(0, 4), pady=(8, 0))
+        ).grid(row=0, column=2, sticky="ew", padx=(0, 4), pady=0)
         self._mk_btn(
-            marker_top_btns,
-            "ghost",
-            text=self.tr("markers_nav_next"),
+            marker_top_btns, "ghost", text=self.tr("markers_nav_next"),
             command=lambda: self._markers_nav_adjacent_scene(1),
-        ).grid(row=1, column=1, sticky="ew", padx=(4, 0), pady=(8, 0))
-        markers_tool_row = ctk.CTkFrame(marker_top_btns, fg_color="transparent")
-        markers_tool_row.grid(row=2, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        ).grid(row=0, column=3, sticky="ew", pady=0)
+
+        scene_nav_row = ctk.CTkFrame(self.markers_scene_card, fg_color="transparent")
+        scene_nav_row.grid(row=4, column=0, sticky="ew", padx=8, pady=(0, 8))
+        scene_nav_row.grid_columnconfigure(0, weight=1)
+        self._mk_btn(
+            scene_nav_row, "ghost", text=self.tr("markers_go_scenes_tab"),
+            command=lambda: self._set_nav("scenes"), width=140,
+        ).grid(row=0, column=0, sticky="w", padx=(0, 8))
+        markers_tool_row = ctk.CTkFrame(scene_nav_row, fg_color="transparent")
+        markers_tool_row.grid(row=0, column=1, sticky="e")
         markers_tool_row.grid_columnconfigure(0, weight=1)
         self.markers_autoload_checkbox = ctk.CTkCheckBox(
             markers_tool_row,
@@ -2907,7 +2961,7 @@ class App(ctk.CTk):
             command=self._on_markers_autoload_toggle,
             font=FONT_UI_SM,
         )
-        self.markers_autoload_checkbox.grid(row=0, column=0, sticky="w", padx=0, pady=0)
+        self.markers_autoload_checkbox.grid(row=0, column=0, sticky="e", padx=(0, 8))
         self._style_scope_checkbox(self.markers_autoload_checkbox)
         self.markers_dirty_badge = ctk.CTkLabel(
             markers_tool_row,
@@ -2916,11 +2970,33 @@ class App(ctk.CTk):
             text_color=p["gold"],
             fg_color="transparent",
         )
-        self.markers_dirty_badge.grid(row=0, column=1, sticky="e", padx=(8, 0), pady=0)
+        self.markers_dirty_badge.grid(row=0, column=1, sticky="e")
         self.markers_dirty_badge.grid_remove()
 
+        # ── Karte: Marker-Liste ──
+        self.markers_list_card = ctk.CTkFrame(
+            left, fg_color=p["panel_elev"], corner_radius=10,
+            border_width=1, border_color=p["border"],
+        )
+        self.markers_list_card.grid(row=1, column=0, sticky="nsew")
+        self.markers_list_card.grid_columnconfigure(0, weight=1)
+        self.markers_list_card.grid_rowconfigure(3, weight=1)
+
+        list_hdr = ctk.CTkFrame(self.markers_list_card, fg_color="transparent")
+        list_hdr.grid(row=0, column=0, sticky="ew", padx=10, pady=(8, 4))
+        list_hdr.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(
+            list_hdr, text=self.tr("markers_section_list"),
+            font=FONT_SECTION, text_color=p["text"], fg_color="transparent",
+        ).grid(row=0, column=0, sticky="w")
+        self.markers_count_label = ctk.CTkLabel(
+            list_hdr, text=self.tr("markers_count_zero"),
+            font=FONT_UI_SM, text_color=p["muted"], fg_color="transparent",
+        )
+        self.markers_count_label.grid(row=0, column=1, sticky="e", padx=(8, 0))
+
         self.markers_list_kb_hint = ctk.CTkLabel(
-            left,
+            self.markers_list_card,
             text=self.tr("markers_list_delete_hint"),
             font=FONT_HINT,
             text_color=p["muted"],
@@ -2928,69 +3004,127 @@ class App(ctk.CTk):
             justify="left",
             wraplength=520,
         )
-        self.markers_list_kb_hint.grid(row=3, column=0, sticky="ew", padx=8, pady=(0, 2))
+        self.markers_list_kb_hint.grid(row=1, column=0, sticky="ew", padx=10, pady=(0, 2))
 
-        self.marker_list_text = ctk.CTkTextbox(left)
-        self.marker_list_text.grid(row=4, column=0, sticky="nsew", padx=8, pady=(0, 8))
+        self.markers_list_double_hint = ctk.CTkLabel(
+            self.markers_list_card,
+            text=self.tr("markers_list_double_hint"),
+            font=FONT_HINT,
+            text_color=p["muted"],
+            fg_color="transparent",
+            justify="left",
+            wraplength=520,
+        )
+        self.markers_list_double_hint.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 4))
+
+        self.markers_list_frame = ctk.CTkFrame(
+            self.markers_list_card, fg_color=p["panel_elev"], corner_radius=8,
+            border_width=1, border_color=p["border"],
+        )
+        self.markers_list_frame.grid(row=3, column=0, sticky="nsew", padx=8, pady=(0, 8))
+        self.markers_list_frame.grid_columnconfigure(0, weight=1)
+        self.markers_list_frame.grid_rowconfigure(0, weight=1)
+
+        self.marker_list_text = ctk.CTkTextbox(self.markers_list_frame)
+        self.marker_list_text.grid(row=0, column=0, sticky="nsew", padx=2, pady=2)
         self.marker_list_text.configure(state="normal")
         self._style_textbox(self.marker_list_text)
 
-        right = ctk.CTkFrame(tab, fg_color="transparent")
-        right.grid(row=0, column=1, rowspan=1, sticky="nsew", padx=8, pady=8)
-        right.grid_columnconfigure(1, weight=1)
+        # ── Rechte Spalte: Bearbeiten + Transfer ──
+        right_col = ctk.CTkFrame(tab, fg_color="transparent")
+        right_col.grid(row=0, column=1, sticky="nsew", padx=8, pady=8)
+        right_col.grid_columnconfigure(0, weight=1)
+        right_col.grid_rowconfigure(0, weight=1)
 
+        self.markers_edit_card = ctk.CTkFrame(
+            right_col, fg_color=p["panel_elev"], corner_radius=10,
+            border_width=1, border_color=p["border"],
+        )
+        self.markers_edit_card.grid(row=0, column=0, sticky="nsew", pady=(0, 6))
+        self.markers_edit_card.grid_columnconfigure(1, weight=1)
+
+        right = self.markers_edit_card
+        ctk.CTkLabel(
+            right, text=self.tr("markers_section_edit"),
+            font=FONT_SECTION, text_color=p["text"], fg_color="transparent",
+        ).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=(8, 8))
+
+        def _fld_lbl(row: int, key: str) -> None:
+            ctk.CTkLabel(
+                right, text=self.tr(key), font=FONT_UI_SM,
+                text_color=p["muted"], fg_color="transparent",
+            ).grid(row=row, column=0, sticky="w", padx=(10, 8), pady=6)
+
+        _fld_lbl(1, "markers_field_select")
         self.marker_selector = ctk.CTkComboBox(right, values=[], command=self.on_select_marker, state="readonly")
-        self.marker_selector.grid(row=0, column=1, sticky="ew", padx=8, pady=6)
+        self.marker_selector.grid(row=1, column=1, sticky="ew", padx=(0, 8), pady=6)
         self.marker_selector.set(self.tr("select_marker"))
         self._style_combo(self.marker_selector)
         self._mk_btn(
-            right,
-            "ghost",
-            text=self.tr("marker_clear_pick_btn"),
-            command=self.new_marker_form,
-            width=128,
-            height=BTN_HEIGHT_COMPACT,
-        ).grid(row=0, column=2, padx=(0, 0), pady=6, sticky="e")
+            right, "ghost", text=self.tr("marker_clear_pick_btn"),
+            command=self.new_marker_form, width=128, height=BTN_HEIGHT_COMPACT,
+        ).grid(row=1, column=2, padx=(0, 10), pady=6, sticky="e")
 
+        _fld_lbl(2, "markers_field_title")
         self.marker_title_entry = ctk.CTkEntry(right, placeholder_text=self.tr("title_ph"))
-        self.marker_title_entry.grid(row=1, column=1, sticky="ew", padx=8, pady=6)
+        self.marker_title_entry.grid(row=2, column=1, columnspan=2, sticky="ew", padx=(0, 10), pady=6)
         self._style_entry(self.marker_title_entry)
 
+        _fld_lbl(3, "markers_field_start")
         self.marker_start_entry = ctk.CTkEntry(right, placeholder_text=self.tr("start_ph"))
-        self.marker_start_entry.grid(row=2, column=1, sticky="ew", padx=8, pady=6)
+        self.marker_start_entry.grid(row=3, column=1, columnspan=2, sticky="ew", padx=(0, 10), pady=6)
         self._style_entry(self.marker_start_entry)
 
+        _fld_lbl(4, "markers_field_end")
         self.marker_end_entry = ctk.CTkEntry(right, placeholder_text=self.tr("end_ph"))
-        self.marker_end_entry.grid(row=3, column=1, sticky="ew", padx=8, pady=6)
+        self.marker_end_entry.grid(row=4, column=1, columnspan=2, sticky="ew", padx=(0, 10), pady=6)
         self._style_entry(self.marker_end_entry)
 
+        _fld_lbl(5, "markers_field_tag")
         self.marker_tag_combo = ctk.CTkComboBox(right, values=[])
-        self.marker_tag_combo.grid(row=4, column=1, sticky="ew", padx=8, pady=6)
+        self.marker_tag_combo.grid(row=5, column=1, columnspan=2, sticky="ew", padx=(0, 10), pady=6)
         self._style_combo(self.marker_tag_combo)
         self._make_combo_filterable(self.marker_tag_combo, placeholder=self.tr("primary_tag_opt"))
 
         btns = ctk.CTkFrame(right, fg_color="transparent")
-        btns.grid(row=5, column=0, columnspan=2, sticky="ew", padx=8, pady=8)
+        btns.grid(row=6, column=0, columnspan=3, sticky="ew", padx=8, pady=8)
         btns.grid_columnconfigure((0, 1, 2), weight=1)
-
-        self._mk_btn(btns, "ghost", text=self.tr("new"), command=self.new_marker_form).grid(row=0, column=0, sticky="ew", padx=4, pady=4)
+        self._mk_btn(btns, "ghost", text=self.tr("new"), command=self.new_marker_form).grid(
+            row=0, column=0, sticky="ew", padx=4, pady=4,
+        )
         self._mk_btn(btns, "primary_emphasis", text=self.tr("save"), command=self.save_marker).grid(
-            row=0, column=1, sticky="ew", padx=4, pady=4
+            row=0, column=1, sticky="ew", padx=4, pady=4,
         )
         self._mk_btn(btns, "danger_soft", text=self.tr("delete"), command=self.delete_selected_marker).grid(
-            row=0, column=2, sticky="ew", padx=4, pady=4
+            row=0, column=2, sticky="ew", padx=4, pady=4,
         )
 
-        xfer_outer = ctk.CTkFrame(right, fg_color="transparent")
-        xfer_outer.grid(row=6, column=0, columnspan=2, sticky="ew", padx=8, pady=(2, 6))
+        self.marker_status = ctk.CTkLabel(
+            right, text=self.tr("no_scene_loaded"), font=FONT_UI,
+            text_color=p["muted"], fg_color="transparent",
+        )
+        self.marker_status.grid(row=7, column=0, columnspan=3, sticky="w", padx=10, pady=(0, 8))
+
+        # ── Karte: Transfer ──
+        self.markers_xfer_card = ctk.CTkFrame(
+            right_col, fg_color=p["panel_elev"], corner_radius=10,
+            border_width=1, border_color=p["border"],
+        )
+        self.markers_xfer_card.grid(row=1, column=0, sticky="ew")
+        self.markers_xfer_card.grid_columnconfigure(0, weight=1)
+
+        ctk.CTkLabel(
+            self.markers_xfer_card, text=self.tr("markers_section_xfer"),
+            font=FONT_SECTION, text_color=p["text"], fg_color="transparent",
+        ).grid(row=0, column=0, sticky="w", padx=10, pady=(8, 4))
+
+        xfer_outer = ctk.CTkFrame(self.markers_xfer_card, fg_color="transparent")
+        xfer_outer.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 8))
         xfer_outer.grid_columnconfigure(0, weight=1)
         self._marker_xfer_section_expanded = False
         self.marker_xfer_section_toggle = self._mk_btn(
-            xfer_outer,
-            "ghost",
-            text=self.tr("marker_xfer_toggle_expand"),
-            command=self._toggle_marker_xfer_section,
-            height=BTN_HEIGHT_COMPACT,
+            xfer_outer, "ghost", text=self.tr("marker_xfer_toggle_expand"),
+            command=self._toggle_marker_xfer_section, height=BTN_HEIGHT_COMPACT,
         )
         self.marker_xfer_section_toggle.grid(row=0, column=0, sticky="ew")
 
@@ -2998,7 +3132,7 @@ class App(ctk.CTk):
         self.marker_xfer_body = xfer
         xfer.grid_columnconfigure(0, weight=1)
         ctk.CTkLabel(xfer, text=self.tr("marker_xfer_title"), font=FONT_HINT, text_color=p["muted"]).grid(
-            row=0, column=0, sticky="w", pady=(0, 2)
+            row=0, column=0, sticky="w", pady=(0, 2),
         )
         self.xfer_src_entry = ctk.CTkEntry(xfer, placeholder_text=self.tr("marker_xfer_src_ph"))
         self.xfer_src_entry.grid(row=1, column=0, sticky="ew", pady=(0, 2))
@@ -3007,7 +3141,7 @@ class App(ctk.CTk):
         mid = ctk.CTkFrame(xfer, fg_color="transparent")
         mid.grid(row=2, column=0, pady=2)
         self._mk_btn(mid, "ghost", text=self.tr("marker_xfer_swap"), command=self._xfer_swap_fields, width=100).pack(
-            side="left", padx=(0, 8)
+            side="left", padx=(0, 8),
         )
         self._mk_btn(mid, "primary", text=self.tr("marker_xfer_btn"), command=self.transfer_markers_url_to_url).pack(side="left")
         self.xfer_dst_entry = ctk.CTkEntry(xfer, placeholder_text=self.tr("marker_xfer_dst_ph"))
@@ -3015,12 +3149,8 @@ class App(ctk.CTk):
         self._style_entry(self.xfer_dst_entry)
 
         self.xfer_duration_label = ctk.CTkLabel(
-            xfer,
-            text=self.tr("marker_xfer_dur_placeholder"),
-            font=FONT_HINT,
-            text_color=p["muted"],
-            wraplength=480,
-            justify="left",
+            xfer, text=self.tr("marker_xfer_dur_placeholder"),
+            font=FONT_HINT, text_color=p["muted"], wraplength=480, justify="left",
         )
         self.xfer_duration_label.grid(row=4, column=0, sticky="w", pady=(0, 2))
         self.xfer_src_entry.bind("<KeyRelease>", lambda _e: self._xfer_schedule_duration_refresh())
@@ -3028,10 +3158,6 @@ class App(ctk.CTk):
         self.xfer_dst_entry.bind("<KeyRelease>", lambda _e: self._xfer_schedule_duration_refresh())
         self.xfer_dst_entry.bind("<FocusOut>", lambda _e: self._xfer_schedule_duration_refresh())
 
-        self.marker_status = ctk.CTkLabel(
-            right, text=self.tr("no_scene_loaded"), font=FONT_UI, text_color=p["muted"], fg_color="transparent"
-        )
-        self.marker_status.grid(row=7, column=0, columnspan=2, sticky="w", padx=8, pady=(0, 8))
         self.after(0, self._init_markers_tab_after_build)
 
     # ── Marker-Cleanup tab ───────────────────────────────────────────────
@@ -4121,9 +4247,10 @@ class App(ctk.CTk):
         else:
             self.markers_scene_context_label.configure(text="")
             try:
-                self.markers_no_scene_hint.grid(row=1, column=0, sticky="ew", padx=8, pady=(0, 4))
+                self.markers_no_scene_hint.grid(row=2, column=0, sticky="ew", padx=10, pady=(0, 6))
             except tk.TclError:
                 pass
+            self._refresh_markers_count_label(0)
 
     def _init_markers_tab_after_build(self) -> None:
         self._markers_mark_clean_snapshot()
@@ -4675,6 +4802,7 @@ class App(ctk.CTk):
                 self.after(50, lambda n=attempt + 1: self._wire_marker_list_interactions(n))
             return
         inner.bind("<ButtonRelease-1>", self.on_marker_list_click)
+        inner.bind("<Double-Button-1>", self.on_marker_list_double)
         inner.bind("<KeyPress>", self._on_marker_list_key_press)
         inner.bind("<<Paste>>", lambda _e: "break")
         inner.bind("<<Cut>>", lambda _e: "break")
@@ -5456,8 +5584,47 @@ class App(ctk.CTk):
         self.marker_list_text.configure(state="normal")
         self._configure_scene_list_pointer_cursor()
         self.marker_status.configure(text=f"{len(markers)} markers loaded")
+        self._refresh_markers_count_label(markers_count)
         self._markers_mark_clean_snapshot()
         self._refresh_markers_dirty_ui()
+
+    def _refresh_markers_count_label(self, n: Optional[int] = None) -> None:
+        if not hasattr(self, "markers_count_label"):
+            return
+        if n is None:
+            n = len((self.current_scene or {}).get("scene_markers") or [])
+        try:
+            if n <= 0:
+                self.markers_count_label.configure(text=self.tr("markers_count_zero"))
+            else:
+                self.markers_count_label.configure(text=self.tr("markers_count").format(n=n))
+        except tk.TclError:
+            pass
+
+    def on_marker_list_double(self, event: Any) -> None:
+        inner = self._marker_list_inner()
+        if inner is None:
+            return
+        try:
+            index = inner.index(f"@{event.x},{event.y}")
+            line = int(str(index).split(".", 1)[0])
+        except Exception:
+            return
+        option = (getattr(self, "marker_line_to_option", None) or {}).get(line, "")
+        if not option:
+            return
+        win = getattr(self, "_marker_player_win", None)
+        player_open = False
+        if win is not None:
+            try:
+                player_open = bool(win.winfo_exists())
+            except tk.TclError:
+                player_open = False
+        if not player_open:
+            self.open_marker_preview_player()
+        self._marker_list_last_clicked_option = option
+        self.marker_selector.set(option)
+        self.on_select_marker(option)
 
     def on_marker_list_click(self, event: Any) -> None:
         inner = self._marker_list_inner()
